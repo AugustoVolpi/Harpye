@@ -1,0 +1,35 @@
+name: Windows build verification
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install runtime and build dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pyinstaller
+          python -m pip check
+      - name: Compile and import Python modules
+        run: |
+          python -m compileall -q harpye.py harpye_dev.py harpye_glass.py make_icon.py
+          python -c "import harpye; import harpye_dev; import harpye_glass; print('Python imports OK')"
+      - name: Generate application and installer artwork
+        run: python make_icon.py
+      - name: Build the onedir application
+        run: pyinstaller --noconfirm --clean --windowed --name Harpye --icon harpye.ico --collect-all qframelesswindow --collect-all win32com --hidden-import win32comext.shell.shellcon --hidden-import win32print --hidden-import win32gui --hidden-import win32api --hidden-import win32con harpye.py
+      - name: Install Inno Setup
+        run: choco install innosetup --yes --no-progress
+      - name: Compile the installer
+        shell: pwsh
+        run: '& "$env:ProgramFiles(x86)\\Inno Setup 6\\ISCC.exe" harpye.iss'
