@@ -196,14 +196,20 @@ def mica(w, on=False):           # Windows 11: optional Mica title bar + dark/li
         for a, v in ((20, int(QColor(UI["bg"]).lightness() < 140)), (38, 2 if on else 1)): d(h, a, ctypes.byref(ctypes.c_int(v)), 4)
     except Exception: pass
 
-def acrylic(w):                  # layer 1: OS blur-behind for the frameless translucent window (Windows 11 22H2+)
-    if sys.platform != "win32": return
+def acrylic(w):                  # Windows system backdrop behind the translucent glass window (Windows 11 22H2+)
+    if sys.platform != "win32": return False
     try:
-        import ctypes; h, dm = int(w.winId()), ctypes.windll.dwmapi
-        dm.DwmSetWindowAttribute(h, 20, ctypes.byref(ctypes.c_int(1)), 4)          # dark frame
-        dm.DwmSetWindowAttribute(h, 38, ctypes.byref(ctypes.c_int(3)), 4)          # system backdrop = acrylic
-        dm.DwmExtendFrameIntoClientArea(h, (ctypes.c_int * 4)(-1, -1, -1, -1))
-    except Exception: pass
+        import ctypes
+        h, dm = int(w.winId()), ctypes.windll.dwmapi
+        dark = ctypes.c_int(int(QColor(UI["bg"]).lightness() < 140))
+        backdrop = ctypes.c_int(2)  # DWMSBT_MAINWINDOW; Windows-managed backdrop, not Apple's/native Acrylic
+        hr1 = dm.DwmSetWindowAttribute(h, 20, ctypes.byref(dark), ctypes.sizeof(dark))
+        hr2 = dm.DwmSetWindowAttribute(h, 38, ctypes.byref(backdrop), ctypes.sizeof(backdrop))
+        margins = (ctypes.c_int * 4)(-1, -1, -1, -1)
+        hr3 = dm.DwmExtendFrameIntoClientArea(h, margins)
+        return hr1 == 0 and hr2 == 0 and hr3 == 0
+    except Exception:
+        return False
 
 SENS = re.compile(r"[?&#;](access_token|id_token|token|code|key|apikey|api_key|secret|password|passwd|pwd|session|sid|auth|sig|signature|otp|reset)=", re.I)
 def sensitive(u): return bool(SENS.search(u))          # such URLs are never saved to history / session
@@ -576,7 +582,7 @@ class Settings(QDialog):
         C(an, "Liquid Glass: vidro ao vivo (usa mais CPU)", "liquid_live", "check")
         C(an, "Liquid Glass: ocultar barras automaticamente", "liquid_auto", "check")
         C(an, "Liquid Glass: refração SVG nas bordas (mais pesado)", "liquid_refract", "check")
-        C(an, "Liquid Glass: Acrylic do sistema (mais pesado, reiniciar)", "liquid_acrylic", "check")
+        C(an, "Liquid Glass: Fundo translúcido do Windows (reiniciar)", "liquid_acrylic", "check")
         r = QWidget()
         h = QHBoxLayout(r)
         h.setContentsMargins(0, 0, 0, 0)
