@@ -117,6 +117,10 @@ def _sane():                       # cfg.json is untrusted input: validate every
     if p and not (isinstance(p, str) and p.lower().endswith((".png", ".jpg", ".jpeg", ".webp")) and "'" not in p and os.path.isfile(p)): UI["bgimg"] = ""
 _sane()
 
+def tx(pt, en):
+    """Translate visible browser chrome and dialogs using the active UI language."""
+    return en if UI["language"] == "en" else pt
+
 def sub(t):                       # fill @TOKENS@ in the stylesheet / new-tab CSS from the current settings
     c, a, g = QColor(UI["bg"]), QColor(UI["accent"]), UI["glass"]
     d = {"@BG@": UI["bg"], "@FG@": UI["fg"], "@A@": UI["accent"], "@AR@": f"{a.red()},{a.green()},{a.blue()}",
@@ -134,7 +138,7 @@ def newtab():
     css = (NT + (NT1 if fx else "") + (NT2 if fx == 2 else "")).replace("@BGL@", ",".join(L + ["transparent"]))
     head = (LOGO + "<h1>HARPYE</h1>") if UI["logo"] else ""
     mode = "light" if QColor(UI["bg"]).lightness() > 140 else "dark"
-    return (f"<title>New tab</title><meta name=viewport content='width=device-width'><meta name=color-scheme content={mode}>"
+    return (f"<title>{tx('Nova aba', 'New tab')}</title><meta name=viewport content='width=device-width'><meta name=color-scheme content={mode}>"
             "<style>" + sub(css) + "</style>" + ("<div class=au></div>" if fx == 2 else "")
             + "<form action='https://www.google.com/search'>" + head
             + f"<input name=q placeholder='{'Search Google' if UI['language']=='en' else 'Pesquisar no Google'}' autofocus autocomplete=off></form>")
@@ -240,7 +244,7 @@ class SafePage(QWebEnginePage):
         if sc in s.WEB: return True
         if sc in ("mailto", "tel") and main:
             Y, N = QMessageBox.StandardButton.Yes, QMessageBox.StandardButton.No
-            if QMessageBox.question(QApplication.activeWindow(), "Harpye", f"Open this {sc}: link in another app?\n{url.toString()[:200]}", Y | N, N) == Y:
+            if QMessageBox.question(QApplication.activeWindow(), "Harpye", tx(f"Abrir este link {sc}: em outro aplicativo?\n{url.toString()[:200]}", f"Open this {sc}: link in another app?\n{url.toString()[:200]}"), Y | N, N) == Y:
                 QDesktopServices.openUrl(url)
         return False                                  # ms-msdt:, search-ms:, custom app protocols... are dropped
 
@@ -261,7 +265,7 @@ class Win(QMainWindow):
             s.setWindowFlag(Qt.WindowType.FramelessWindowHint)
             s.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
             s.setStyleSheet("QMainWindow{background:transparent;border:0}")
-        s.setWindowTitle("Harpye" + (" - Private" if private else "")); s.setWindowIcon(ICON); s.resize(1100, 760)
+        s.setWindowTitle("Harpye" + (f" - {tx('Privativa', 'Private')}" if private else "")); s.setWindowIcon(ICON); s.resize(1100, 760)
         s.prof = make_profile(private, s); s.prof.downloadRequested.connect(s.download)
         s.tabs = QTabWidget(documentMode=True, tabsClosable=True, movable=True)
         s.tabs.setElideMode(Qt.TextElideMode.ElideRight); s.tabs.setIconSize(QSize(16, 16))
@@ -281,7 +285,7 @@ class Win(QMainWindow):
         tb = s.tb = QToolBar(); tb.setMovable(False); tb.setContextMenuPolicy(Qt.ContextMenuPolicy.PreventContextMenu); s.addToolBar(tb)
         for g, f in (("←", lambda: s.cur().back()), ("→", lambda: s.cur().forward()),
                      ("⟳", lambda: s.cur().reload())): tb.addAction(s.act(g, f))
-        s.bar = QLineEdit(placeholderText="Search Google or type a URL")
+        s.bar = QLineEdit(placeholderText=tx("Pesquisar no Google ou digitar URL", "Search Google or type a URL"))
         s.bar.returnPressed.connect(lambda: s.cur().load(to_url(s.bar.text()))); tb.addWidget(s.bar)
         m, b = QMenu(s), QToolButton(); m.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True); b.setText("⋯"); b.setMenu(m)
         b.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup); tb.addWidget(b)
@@ -304,11 +308,11 @@ class Win(QMainWindow):
             if n: m.addAction(s.act(f"{n}\t{k}", f))
         m.addSeparator()
         m.addAction(s.act("Reset site permissions", lambda: [p.reset() for p in s.prof.listAllPermissions()]))
-        sub = m.addMenu("Clear on exit"); sub.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
-        for k, n in (("cookies", "Cookies & site data"), ("cache", "Cache"), ("history", "History")):
+        sub = m.addMenu(tx("Limpar ao sair", "Clear on exit")); sub.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        for k, n in (("cookies", tx("Cookies e dados dos sites", "Cookies & site data")), ("cache", "Cache"), ("history", tx("Histórico", "History"))):
             a = sub.addAction(n); a.setCheckable(True); a.setChecked(k in cfg["exit"])
             a.toggled.connect(lambda on, k=k: (cfg.update(exit=sorted(set(cfg["exit"]) ^ {k})), save()))
-        s.find = QLineEdit(placeholderText="Find in page"); s.find.hide(); s.statusBar().addPermanentWidget(s.find)
+        s.find = QLineEdit(placeholderText=tx("Localizar na página", "Find in page")); s.find.hide(); s.statusBar().addPermanentWidget(s.find)
         s.find.textChanged.connect(lambda x: s.cur().findText(x)); s.find.returnPressed.connect(lambda: s.cur().findText(s.find.text()))
         esc = QShortcut(QKeySequence("Esc"), s.find, activated=lambda: (s.find.hide(), s.cur().findText(""), s.cur().setFocus()))
         esc.setContext(Qt.ShortcutContext.WidgetShortcut)
@@ -361,7 +365,7 @@ class Win(QMainWindow):
     def tab(s, url=None):
         v = View(s); i = s.tabs.addTab(v, "Nova aba" if UI["language"] == "pt-BR" else "New tab"); s.tabs.setCurrentIndex(i)
         v.page().permissionRequested.connect(s.perm)
-        def title(t): i = s.tabs.indexOf(v); s.tabs.setTabText(i, t or "New tab"); s.tabs.setTabToolTip(i, t)
+        def title(t): i = s.tabs.indexOf(v); s.tabs.setTabText(i, t or tx("Nova aba", "New tab")); s.tabs.setTabToolTip(i, t)
         v.titleChanged.connect(title); v.page().fullScreenRequested.connect(s.fs)
         s.tabs.setTabIcon(i, ICON)   # site favicon when available, Harpye logo otherwise
         v.iconChanged.connect(lambda ic: s.tabs.setTabIcon(s.tabs.indexOf(v), ic if not ic.isNull() else ICON))
@@ -385,7 +389,7 @@ class Win(QMainWindow):
         r.accept(); on = r.toggleOn(); s.tb.setVisible(not on and not s.glassy); s.tabs.tabBar().setVisible(not on and not s.glassy)
         if s.glassy: s.glass.setVisible(not on)
         s.showFullScreen() if on else s.showNormal()
-        if on: s.say("Fullscreen - press Esc to exit", 4000)        # lets you spot fake-browser fullscreen pages
+        if on: s.say(tx("Tela cheia — pressione Esc para sair", "Fullscreen — press Esc to exit"), 4000)        # lets you spot fake-browser fullscreen pages
     def close_tab(s, i):
         v = s.tabs.widget(i); u = v.url().toString(); s.tabs.removeTab(i); v.deleteLater()
         if u.startswith("http"): s.closed.append(u)
@@ -411,7 +415,7 @@ class Win(QMainWindow):
         if BENCH: print(f"startup -> first page: {(time.perf_counter() - T0) * 1000:.0f} ms"); BENCH = False
         u = v.url()
         if not ok and u.scheme() == "https" and u.host() in UP and QMessageBox.question(
-                s, "Harpye", f"{u.host()} doesn't support HTTPS.\nContinue over unencrypted HTTP?",
+                s, "Harpye", tx(f"{u.host()} não oferece suporte a HTTPS.\nContinuar sem criptografia?", f"{u.host()} doesn't support HTTPS.\nContinue over unencrypted HTTP?"),
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No
         ) == QMessageBox.StandardButton.Yes:
             OKHTTP.add(u.host()); u.setScheme("http"); return v.load(u)
@@ -422,13 +426,13 @@ class Win(QMainWindow):
         v = s.cur()
         if s.busy_perm or v is None or p.origin().host() != v.url().host(): return p.deny()
         s.busy_perm = True; Y, N = QMessageBox.StandardButton.Yes, QMessageBox.StandardButton.No
-        ok = QMessageBox.question(s, "Permission", f"{p.origin().host()} wants permission: {p.permissionType().name}\nAllow?", Y | N, N) == Y
+        ok = QMessageBox.question(s, tx("Permissão", "Permission"), tx(f"{p.origin().host()} solicitou a permissão: {p.permissionType().name}\nPermitir?", f"{p.origin().host()} wants permission: {p.permissionType().name}\nAllow?"), Y | N, N) == Y
         s.busy_perm = False
         p.grant() if ok else p.deny()
 
     def download(s, d):
         n = d.downloadFileName(); Y, N = QMessageBox.StandardButton.Yes, QMessageBox.StandardButton.No
-        if n.lower().endswith(DANGER) and QMessageBox.warning(s, "Harpye", f"'{n}' can run code on your computer.\nOnly keep it if you fully trust {d.url().host()}.\n\nDownload anyway?", Y | N, N) != Y:
+        if n.lower().endswith(DANGER) and QMessageBox.warning(s, "Harpye", tx(f"'{n}' pode executar código no computador.\nMantenha-o somente se você confiar totalmente em {d.url().host()}.\n\nDeseja baixar mesmo assim?", f"'{n}' can run code on your computer.\nOnly keep it if you fully trust {d.url().host()}.\n\nDownload anyway?"), Y | N, N) != Y:
             return d.cancel()
         d.setDownloadDirectory(str(DL)); d.accept(); DLS.append(d)
         def prog():
@@ -437,7 +441,7 @@ class Win(QMainWindow):
         d.receivedBytesChanged.connect(prog)
         def done():
             if d.state().name != "DownloadCompleted": return
-            s.say(f"✓ Saved {n}", 6000); motw(str(Path(d.downloadDirectory()) / d.downloadFileName()), d.url().toString())
+            s.say(f"✓ {tx('Salvo', 'Saved')} {n}", 6000); motw(str(Path(d.downloadDirectory()) / d.downloadFileName()), d.url().toString())
         d.isFinishedChanged.connect(done)
 
     def say(s, text, ms=3000):                       # status-bar message, or a floating toast in glass mode
@@ -497,7 +501,7 @@ class Win(QMainWindow):
             l.clear()
             for x in reversed(DLS):
                 t, r = x.totalBytes(), x.receivedBytes()
-                st = "✓ Done" if x.isFinished() else (f"{100 * r // t}%" if t > 0 else f"{r >> 10} KB")
+                st = f"✓ {tx('Concluído', 'Done')}" if x.isFinished() else (f"{100 * r // t}%" if t > 0 else f"{r >> 10} KB")
                 i = QListWidgetItem(f"{x.downloadFileName()}    {st}")
                 i.setData(Qt.ItemDataRole.UserRole, str(Path(x.downloadDirectory()) / x.downloadFileName())); l.addItem(i)
         t = QTimer(d); t.timeout.connect(fill); t.start(500); fill()
@@ -506,13 +510,13 @@ class Win(QMainWindow):
 
     def bookmark(s):
         v, u = s.cur(), s.cur().url().toString()
-        if DB.execute("DELETE FROM bookmarks WHERE url=?", (u,)).rowcount: m = "Bookmark removed"
-        else: DB.execute("INSERT INTO bookmarks VALUES(?,?,?)", (u, v.title(), time.time())); m = "Bookmarked"
+        if DB.execute("DELETE FROM bookmarks WHERE url=?", (u,)).rowcount: m = tx("Favorito removido", "Bookmark removed")
+        else: DB.execute("INSERT INTO bookmarks VALUES(?,?,?)", (u, v.title(), time.time())); m = tx("Adicionado aos favoritos", "Bookmarked")
         DB.commit(); s.say(m, 2500)
 
     def listing(s, kind):                       # kind is only ever "history" or "bookmarks"
-        d = QDialog(s); d.setWindowTitle(kind.title()); d.resize(560, 480); v = QVBoxLayout(d)
-        f, l = QLineEdit(placeholderText="Filter"), QListWidget(); v.addWidget(f); v.addWidget(l)
+        d = QDialog(s); d.setWindowTitle(tx("Histórico", "History") if kind == "history" else tx("Favoritos", "Bookmarks")); d.resize(560, 480); v = QVBoxLayout(d)
+        f, l = QLineEdit(placeholderText=tx("Filtrar", "Filter")), QListWidget(); v.addWidget(f); v.addWidget(l)
         def fill():
             l.clear(); q = f"%{f.text()}%"
             for u, t in DB.execute(f"SELECT url,title FROM {kind} WHERE url LIKE ? OR title LIKE ? "
@@ -523,9 +527,9 @@ class Win(QMainWindow):
         d.show()
 
     def wipe(s):
-        if QMessageBox.question(s, "Harpye", "Clear cookies, cache and history?") != QMessageBox.StandardButton.Yes: return
+        if QMessageBox.question(s, "Harpye", tx("Limpar cookies, cache e histórico?", "Clear cookies, cache and history?")) != QMessageBox.StandardButton.Yes: return
         s.prof.cookieStore().deleteAllCookies(); s.prof.clearHttpCache()
-        DB.execute("DELETE FROM history"); DB.commit(); s.say("Cleared", 3000)
+        DB.execute("DELETE FROM history"); DB.commit(); s.say(tx("Dados apagados", "Cleared"), 3000)
 
     def private_win(s):
         w = Win(True); wins.append(w); w.tab(); w.show()
