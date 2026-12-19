@@ -86,13 +86,13 @@ THEMES = {"dark": ("#0f1115", "#e7e9ee"), "amoled": ("#000000", "#ffffff"), "lig
 # Profiles tune both presentation and real resource-management settings.
 # Values are starting points; every option remains editable in Settings.
 PRESETS = {
-    "lite": dict(glass=12, glass_alpha=38, newtab_alpha=28, radius=12, fade=False, mica=False, newtab=0, compact=True,
+    "lite": dict(glass=12, glass_alpha=8, newtab_alpha=28, radius=12, fade=False, mica=False, newtab=0, compact=True,
                  freeze=20, discard=3, cache=128, gpu=True, gpu_force=False,
                  liquid=False, liquid_live=False, liquid_refract=False, liquid_acrylic=False),
-    "balanced": dict(glass=22, glass_alpha=32, newtab_alpha=20, radius=16, fade=True, mica=False, newtab=1, compact=False,
+    "balanced": dict(glass=22, glass_alpha=8, newtab_alpha=20, radius=16, fade=True, mica=False, newtab=1, compact=False,
                      freeze=30, discard=5, cache=256, gpu=True, gpu_force=False,
                      liquid=False, liquid_live=False, liquid_refract=False, liquid_acrylic=False),
-    "max": dict(glass=48, glass_alpha=22, newtab_alpha=12, radius=24, fade=True, mica=False, newtab=2, compact=False,
+    "max": dict(glass=48, glass_alpha=8, newtab_alpha=12, radius=24, fade=True, mica=False, newtab=2, compact=False,
                 freeze=60, discard=10, cache=512, gpu=True, gpu_force=False,
                 liquid=True, liquid_live=True, liquid_refract=True, liquid_acrylic=True)
 }
@@ -105,7 +105,7 @@ def _sane():                       # cfg.json is untrusted input: validate every
     for k in ("accent", "bg", "fg"):
         if not (isinstance(UI[k], str) and re.fullmatch(r"#[0-9a-fA-F]{6}", UI[k])): UI[k] = UI0[k]
     if not (isinstance(UI["font"], str) and re.fullmatch(r"[\w .\-]{1,40}", UI["font"])): UI["font"] = UI0["font"]
-    for k, lo, hi in (("glass", 0, 60), ("glass_alpha", 5, 85), ("newtab_alpha", 0, 85), ("radius", 2, 24), ("fsize", 8, 20), ("freeze", 5, 600), ("discard", 0, 240), ("cache", 0, 4096), ("newtab", 0, 2)):
+    for k, lo, hi in (("glass", 0, 60), ("glass_alpha", 8, 25), ("newtab_alpha", 0, 85), ("radius", 2, 24), ("fsize", 8, 20), ("freeze", 5, 600), ("discard", 0, 240), ("cache", 0, 4096), ("newtab", 0, 2)):
         if not (type(UI[k]) is int and lo <= UI[k] <= hi): UI[k] = UI0[k]
     for k in UI0:
         if isinstance(UI0[k], bool) and not isinstance(UI[k], bool): UI[k] = UI0[k]
@@ -581,7 +581,7 @@ class Settings(QDialog):
         C(ac, tr("Cor de fundo","Background color"), "bg", "color")
         C(ac, tr("Cor do texto","Text color"), "fg", "color")
         C(ac, tr("Desfoque do vidro","Glass blur"), "glass", "slider", 0, 60)
-        C(ac, tr("Transparência da interface","Interface transparency"), "glass_alpha", "slider", 5, 85)
+        C(ac, tr("Transparência da interface","Interface transparency"), "glass_alpha", "slider", 8, 25)
         C(ac, tr("Transparência da tela inicial","Start page transparency"), "newtab_alpha", "slider", 0, 85)
         C(ac, tr("Idioma da interface","Interface language"), "language", "combo", [("Português (Brasil)", "pt-BR"), ("English", "en")])
         C(ac, tr("Arredondamento","Corner radius"), "radius", "slider", 2, 24)
