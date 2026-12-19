@@ -32,7 +32,7 @@ from PyQt6.QtSvg import QSvgRenderer
 from PyQt6.QtWidgets import (QApplication, QMainWindow, QToolBar, QLineEdit, QTabWidget, QToolButton, QMenu, QLabel,
                              QMessageBox, QDialog, QVBoxLayout, QListWidget, QListWidgetItem, QProgressBar, QWidget, QSizeGrip, QFormLayout, QComboBox,
                              QCheckBox, QSlider, QSpinBox, QFontComboBox, QPushButton, QColorDialog, QFileDialog,
-                             QHBoxLayout, QGraphicsOpacityEffect)
+                             QHBoxLayout, QGraphicsOpacityEffect, QGroupBox, QScrollArea)
 from PyQt6.QtWebEngineCore import (QWebEngineProfile, QWebEnginePage, QWebEngineSettings,
                                    QWebEngineUrlRequestInterceptor, QWebEngineUrlRequestInfo)
 from PyQt6.QtWebEngineWidgets import QWebEngineView
@@ -482,80 +482,213 @@ class Settings(QDialog):
     PK = set(PRESETS["lite"])
 
     def __init__(s, win):
-        super().__init__(win); s.setWindowTitle("Configurações"); s.resize(540, 640); s.ctl = {}
-        tabs = QTabWidget(); lay = QVBoxLayout(s); lay.addWidget(tabs)
-        def page(n): w = QWidget(); f = QFormLayout(w); tabs.addTab(w, n); return f
-        a, p, v = page("Aparência"), page("Desempenho"), page("Privacidade"); C = s.add
-        C(a, "Perfil", "preset", "combo", [("Leve", "lite"), ("Equilibrado", "balanced"), ("Máximo (muitos efeitos)", "max"), ("Personalizado", "custom")])
-        C(a, "Tema", "theme", "combo", [("Escuro", "dark"), ("Preto AMOLED", "amoled"), ("Claro", "light"), ("Personalizado", "custom")])
-        C(a, "Cor de destaque", "accent", "color")
-        sw = QWidget(); h = QHBoxLayout(sw); h.setContentsMargins(0, 0, 0, 0)
+        super().__init__(win)
+        s.setWindowTitle("Configurações do Harpye")
+        s.resize(720, 690)
+        s.setMinimumSize(620, 580)
+        s.ctl = {}
+
+        tabs = QTabWidget()
+        lay = QVBoxLayout(s)
+        lay.setContentsMargins(18, 18, 18, 14)
+        lay.setSpacing(12)
+        lay.addWidget(tabs)
+
+        def page(name, intro):
+            root = QWidget()
+            outer = QVBoxLayout(root)
+            outer.setContentsMargins(12, 12, 12, 12)
+            outer.setSpacing(10)
+            note = QLabel(intro)
+            note.setWordWrap(True)
+            note.setStyleSheet("color:rgba(128,128,128,220);padding:2px 2px 8px 2px")
+            outer.addWidget(note)
+            scroll = QScrollArea()
+            scroll.setWidgetResizable(True)
+            scroll.setFrameShape(QScrollArea.Shape.NoFrame)
+            content = QWidget()
+            stack = QVBoxLayout(content)
+            stack.setContentsMargins(2, 2, 8, 8)
+            stack.setSpacing(12)
+            scroll.setWidget(content)
+            outer.addWidget(scroll)
+            tabs.addTab(root, name)
+            return stack
+
+        def section(stack, title):
+            group = QGroupBox(title)
+            form = QFormLayout(group)
+            form.setContentsMargins(14, 16, 14, 12)
+            form.setHorizontalSpacing(18)
+            form.setVerticalSpacing(10)
+            stack.addWidget(group)
+            return form
+
+        a = page("Aparência", "Deixe o navegador com a sua cara. As mudanças visuais são aplicadas na hora.")
+        p = page("Desempenho", "Escolha como o Harpye distribui memória, cache e recursos entre as abas.")
+        v = page("Privacidade", "Controles simples para reduzir rastreamento e decidir quais dados ficam no computador.")
+
+        ap = section(a, "Modo de uso")
+        C = s.add
+        C(ap, "Perfil", "preset", "combo", [
+            ("Econômico", "lite"),
+            ("Equilibrado", "balanced"),
+            ("Imersivo", "max"),
+            ("Personalizado", "custom")
+        ])
+        s.profile_note = QLabel()
+        s.profile_note.setWordWrap(True)
+        s.profile_note.setStyleSheet("color:rgba(128,128,128,230);padding:4px 2px 2px 2px")
+        ap.addRow("", s.profile_note)
+
+        ac = section(a, "Cores e transparência")
+        C(ac, "Tema", "theme", "combo", [("Escuro", "dark"), ("Preto AMOLED", "amoled"), ("Claro", "light"), ("Personalizado", "custom")])
+        C(ac, "Cor de destaque", "accent", "color")
+        sw = QWidget()
+        h = QHBoxLayout(sw)
+        h.setContentsMargins(0, 0, 0, 0)
+        h.setSpacing(8)
         for c in ("#8b7bff", "#4f9dff", "#2ecc9a", "#ffb454", "#ff6b8b", "#e5484d"):
-            b = QPushButton(); b.setFixedSize(26, 26); b.setStyleSheet(f"background:{c};border-radius:13px;border:0")
-            b.clicked.connect(lambda _, c=c: s.set("accent", c)); h.addWidget(b)
-        a.addRow("", sw)
-        C(a, "Cor de fundo", "bg", "color"); C(a, "Cor do texto", "fg", "color")
-        C(a, "Vidro (transparência)", "glass", "slider", 0, 60); C(a, "Arredondamento", "radius", "slider", 2, 24)
-        C(a, "Fonte", "font", "font"); C(a, "Tamanho do texto", "fsize", "spin", 8, 20, " pt")
-        C(a, "Barra compacta", "compact", "check"); C(a, "Animação ao abrir", "fade", "check")
-        C(a, "Barra de título Mica (Windows 11)", "mica", "check")
-        C(a, "Efeitos na nova aba", "newtab", "combo", [("Nenhum", 0), ("Suave", 1), ("Aurora animada", 2)])
-        C(a, "Logo na nova aba", "logo", "check")
-        C(a, "Liquid Glass: janela sem moldura (reiniciar)", "liquid", "check")
-        C(a, "Liquid Glass: vidro ao vivo (usa mais CPU)", "liquid_live", "check")
-        C(a, "Liquid Glass: ocultar barras automaticamente", "liquid_auto", "check")
-        C(a, "Liquid Glass: refração SVG nas bordas (mais pesado)", "liquid_refract", "check")
-        C(a, "Liquid Glass: Acrylic do sistema (mais pesado, reiniciar)", "liquid_acrylic", "check")
-        r = QWidget(); h = QHBoxLayout(r); h.setContentsMargins(0, 0, 0, 0)
-        b, x = QPushButton("Escolher…"), QPushButton("Remover"); h.addWidget(b); h.addWidget(x)
+            b = QPushButton()
+            b.setFixedSize(26, 26)
+            b.setToolTip(c)
+            b.setStyleSheet(f"background:{c};border-radius:13px;border:0")
+            b.clicked.connect(lambda _, c=c: s.set("accent", c))
+            h.addWidget(b)
+        h.addStretch()
+        ac.addRow("Cores rápidas", sw)
+        C(ac, "Cor de fundo", "bg", "color")
+        C(ac, "Cor do texto", "fg", "color")
+        C(ac, "Transparência do vidro", "glass", "slider", 0, 60)
+        C(ac, "Arredondamento", "radius", "slider", 2, 24)
+
+        at = section(a, "Tipografia e detalhes")
+        C(at, "Fonte", "font", "font")
+        C(at, "Tamanho do texto", "fsize", "spin", 8, 20, " pt")
+        C(at, "Barra compacta", "compact", "check")
+        C(at, "Animação ao abrir", "fade", "check")
+        C(at, "Barra de título Mica (Windows 11)", "mica", "check")
+
+        an = section(a, "Nova aba e janela")
+        C(an, "Efeitos na nova aba", "newtab", "combo", [("Nenhum", 0), ("Suave", 1), ("Aurora animada", 2)])
+        C(an, "Logo na nova aba", "logo", "check")
+        C(an, "Liquid Glass: janela sem moldura (reiniciar)", "liquid", "check")
+        C(an, "Liquid Glass: vidro ao vivo (usa mais CPU)", "liquid_live", "check")
+        C(an, "Liquid Glass: ocultar barras automaticamente", "liquid_auto", "check")
+        C(an, "Liquid Glass: refração SVG nas bordas (mais pesado)", "liquid_refract", "check")
+        C(an, "Liquid Glass: Acrylic do sistema (mais pesado, reiniciar)", "liquid_acrylic", "check")
+        r = QWidget()
+        h = QHBoxLayout(r)
+        h.setContentsMargins(0, 0, 0, 0)
+        b, x = QPushButton("Escolher imagem…"), QPushButton("Remover")
+        h.addWidget(b)
+        h.addWidget(x)
+        h.addStretch()
         b.clicked.connect(lambda: (lambda f: f and s.set("bgimg", f))(
-            QFileDialog.getOpenFileName(s, "Imagem", "", "Imagens (*.png *.jpg *.jpeg *.webp)")[0]))
-        x.clicked.connect(lambda: s.set("bgimg", "")); a.addRow("Imagem da nova aba", r)
-        C(p, "Congelar abas inativas após", "freeze", "spin", 5, 600, " s")
-        C(p, "Descartar abas após (0 = nunca)", "discard", "spin", 0, 240, " min")
-        C(p, "Cache em disco (0 = automático)", "cache", "spin", 0, 4096, " MB")
-        C(p, "Aceleração por GPU", "gpu", "check")
-        C(p, "Forçar GPU em driver bloqueado (menos seguro)", "gpu_force", "check")
-        p.addRow(QLabel("GPU e cache valem depois de reiniciar o Harpye.\nSe um vídeo travar, tente ligar/desligar a GPU."))
-        g = QPushButton("Abrir diagnóstico de vídeo (chrome://gpu)"); g.clicked.connect(lambda: (win.tab("chrome://gpu"), s.accept())); p.addRow(g)
-        C(v, "Bloquear rastreadores e anúncios", "block", "check"); C(v, "Bloquear cookies de terceiros", "nocookie3", "check")
-        C(v, "Salvar histórico de navegação", "savehist", "check")
-        el = QLabel(engine_text()); el.setWordWrap(True); v.addRow(el)
-        foot = QHBoxLayout(); sig = QLabel(f"Harpye {__version__}  ·  Augusto Volpi")
-        sig.setStyleSheet("color:rgba(128,128,128,170);font-size:11px")          # unobtrusive credit line
-        close = QPushButton("Fechar"); close.clicked.connect(s.accept)
-        foot.addWidget(sig); foot.addStretch(); foot.addWidget(close); lay.addLayout(foot)
-        s.finished.connect(lambda: save()); s.load()
+            QFileDialog.getOpenFileName(s, "Imagem de fundo", "", "Imagens (*.png *.jpg *.jpeg *.webp)")[0]))
+        x.clicked.connect(lambda: s.set("bgimg", ""))
+        an.addRow("Imagem de fundo", r)
+
+        pr = section(p, "Gerenciamento de abas")
+        C(pr, "Congelar abas inativas após", "freeze", "spin", 5, 600, " s")
+        C(pr, "Descartar abas após (0 = nunca)", "discard", "spin", 0, 240, " min")
+        C(pr, "Cache em disco (0 = automático)", "cache", "spin", 0, 4096, " MB")
+        pg = section(p, "Aceleração gráfica")
+        C(pg, "Aceleração por GPU", "gpu", "check")
+        C(pg, "Forçar GPU em driver bloqueado (menos seguro)", "gpu_force", "check")
+        hint = QLabel("As opções de GPU e cache entram em vigor ao reiniciar o Harpye. Se houver falhas em vídeos ou páginas, volte ao perfil Equilibrado.")
+        hint.setWordWrap(True)
+        hint.setStyleSheet("color:rgba(128,128,128,220);padding:4px")
+        pg.addRow(hint)
+        g = QPushButton("Ver diagnóstico gráfico")
+        g.clicked.connect(lambda: (win.tab("chrome://gpu"), s.accept()))
+        pg.addRow(g)
+
+        pv = section(v, "Proteção e dados")
+        C(pv, "Bloquear rastreadores e anúncios", "block", "check")
+        C(pv, "Bloquear cookies de terceiros", "nocookie3", "check")
+        C(pv, "Salvar histórico de navegação", "savehist", "check")
+        engine = QLabel(engine_text())
+        engine.setWordWrap(True)
+        engine.setStyleSheet("color:rgba(128,128,128,220);padding:4px")
+        pv.addRow("Motor do navegador", engine)
+
+        for stack in (a, p, v):
+            stack.addStretch(1)
+
+        foot = QHBoxLayout()
+        sig = QLabel(f"Harpye {__version__}")
+        sig.setStyleSheet("color:rgba(128,128,128,170);font-size:11px")
+        close = QPushButton("Concluir")
+        close.clicked.connect(s.accept)
+        foot.addWidget(sig)
+        foot.addStretch()
+        foot.addWidget(close)
+        lay.addLayout(foot)
+        s.finished.connect(lambda: save())
+        s.load()
 
     def add(s, f, label, key, kind, *a):
         if kind == "combo":
-            w = QComboBox(); [w.addItem(t, d) for t, d in a[0]]
+            w = QComboBox()
+            [w.addItem(t, d) for t, d in a[0]]
             get, put, sig = w.currentData, (lambda x: w.setCurrentIndex(max(0, w.findData(x)))), w.currentIndexChanged
-        elif kind == "check": w = QCheckBox(); get, put, sig = w.isChecked, w.setChecked, w.toggled
-        elif kind == "slider": w = QSlider(Qt.Orientation.Horizontal); w.setRange(*a); get, put, sig = w.value, w.setValue, w.valueChanged
+        elif kind == "check":
+            w = QCheckBox()
+            get, put, sig = w.isChecked, w.setChecked, w.toggled
+        elif kind == "slider":
+            w = QSlider(Qt.Orientation.Horizontal)
+            w.setRange(*a)
+            get, put, sig = w.value, w.setValue, w.valueChanged
         elif kind == "spin":
-            w = QSpinBox(); w.setRange(a[0], a[1]); w.setSuffix(a[2] if len(a) > 2 else ""); get, put, sig = w.value, w.setValue, w.valueChanged
+            w = QSpinBox()
+            w.setRange(a[0], a[1])
+            w.setSuffix(a[2] if len(a) > 2 else "")
+            get, put, sig = w.value, w.setValue, w.valueChanged
         elif kind == "font":
-            w = QFontComboBox(); get, sig = (lambda: w.currentFont().family()), w.currentFontChanged
+            w = QFontComboBox()
+            get, sig = (lambda: w.currentFont().family()), w.currentFontChanged
             put = lambda x: w.setCurrentFont(QFont(x))
-        else:                                        # color button
-            w = QPushButton(); sig = get = None
-            def put(x): w.setText(x); w.setStyleSheet(f"background:{x};color:{'#000' if QColor(x).lightness() > 140 else '#fff'};border:1px solid #888")
+        else:
+            w = QPushButton()
+            sig = get = None
+            def put(x):
+                w.setText(x)
+                w.setStyleSheet(f"background:{x};color:{'#000' if QColor(x).lightness() > 140 else '#fff'};border:1px solid #888;padding:6px 12px")
             w.clicked.connect(lambda: (lambda c: c.isValid() and s.set(key, c.name()))(QColorDialog.getColor(QColor(UI[key]), s)))
-        if sig: sig.connect(lambda *_: s.set(key, get()))
-        s.ctl[key] = (w, put); f.addRow(label, w)
+        if sig:
+            sig.connect(lambda *_: s.set(key, get()))
+        s.ctl[key] = (w, put)
+        f.addRow(label, w)
 
     def set(s, k, v):
-        if UI.get(k) == v: return
+        if UI.get(k) == v:
+            return
         UI[k] = v
-        if k == "preset" and v in PRESETS: UI.update(PRESETS[v])
-        elif k == "theme" and v in THEMES: UI["bg"], UI["fg"] = THEMES[v]
-        elif k in s.PK: UI["preset"] = "custom"
-        elif k in ("bg", "fg"): UI["theme"] = "custom"
-        s.load(); apply_ui()
+        if k == "preset" and v in PRESETS:
+            UI.update(PRESETS[v])
+        elif k == "theme" and v in THEMES:
+            UI["bg"], UI["fg"] = THEMES[v]
+        elif k in s.PK:
+            UI["preset"] = "custom"
+        elif k in ("bg", "fg"):
+            UI["theme"] = "custom"
+        s.load()
+        apply_ui()
 
     def load(s):
-        for k, (w, put) in s.ctl.items(): w.blockSignals(True); put(UI[k]); w.blockSignals(False)
+        for k, (w, put) in s.ctl.items():
+            w.blockSignals(True)
+            put(UI[k])
+            w.blockSignals(False)
+        if hasattr(s, "profile_note"):
+            notes = {
+                "lite": "Reduz efeitos visuais e mantém uma política mais agressiva de suspensão de abas para poupar memória.",
+                "balanced": "Combina aparência refinada com consumo moderado. É o melhor ponto de partida para a maioria das pessoas.",
+                "max": "Prioriza a experiência visual, com efeitos mais ricos e maior tolerância para manter abas prontas. Pode consumir mais recursos.",
+                "custom": "Ajuste cada opção manualmente. Ao mudar uma configuração de um perfil, o Harpye passa automaticamente para Personalizado."
+            }
+            s.profile_note.setText(notes.get(UI["preset"], notes["custom"]))
 
 def main():
     global ICON
