@@ -36,7 +36,7 @@ from PyQt6.QtWidgets import (QApplication, QMainWindow, QToolBar, QLineEdit, QTa
 from PyQt6.QtWebEngineCore import (QWebEngineProfile, QWebEnginePage, QWebEngineSettings,
                                    QWebEngineUrlRequestInterceptor, QWebEngineUrlRequestInfo)
 from PyQt6.QtWebEngineWidgets import QWebEngineView
-from harpye_glass import Chrome
+from harpye_glass import Chrome, GlassCanvas, apply_windows_backdrop
 
 LOGO = ('<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" fill="#8b7bff">'
         '<path d="M31 54 8 12l17 9 6 16z"/><path d="M33 54 56 12l-17 9-6 16z"/>'
@@ -198,20 +198,9 @@ def mica(w, on=False):           # Windows 11: optional Mica title bar + dark/li
         for a, v in ((20, int(QColor(UI["bg"]).lightness() < 140)), (38, 2 if on else 1)): d(h, a, ctypes.byref(ctypes.c_int(v)), 4)
     except Exception: pass
 
-def acrylic(w):                  # Windows system backdrop behind the translucent glass window (Windows 11 22H2+)
-    if sys.platform != "win32": return False
-    try:
-        import ctypes
-        h, dm = int(w.winId()), ctypes.windll.dwmapi
-        dark = ctypes.c_int(int(QColor(UI["bg"]).lightness() < 140))
-        backdrop = ctypes.c_int(2)  # DWMSBT_MAINWINDOW; Windows-managed backdrop, not Apple's/native Acrylic
-        hr1 = dm.DwmSetWindowAttribute(h, 20, ctypes.byref(dark), ctypes.sizeof(dark))
-        hr2 = dm.DwmSetWindowAttribute(h, 38, ctypes.byref(backdrop), ctypes.sizeof(backdrop))
-        margins = (ctypes.c_int * 4)(-1, -1, -1, -1)
-        hr3 = dm.DwmExtendFrameIntoClientArea(h, margins)
-        return hr1 == 0 and hr2 == 0 and hr3 == 0
-    except Exception:
-        return False
+def acrylic(w):
+    """Windows Acrylic backdrop with a documented DWM fallback."""
+    return apply_windows_backdrop(int(w.winId()), QColor(UI["bg"]).lightness() < 140)
 
 SENS = re.compile(r"[?&#;](access_token|id_token|token|code|key|apikey|api_key|secret|password|passwd|pwd|session|sid|auth|sig|signature|otp|reset)=", re.I)
 def sensitive(u): return bool(SENS.search(u))          # such URLs are never saved to history / session
@@ -265,9 +254,9 @@ class Win(QMainWindow):
         s.tabs.setElideMode(Qt.TextElideMode.ElideRight); s.tabs.setIconSize(QSize(16, 16))
         s.prog = QProgressBar(textVisible=False, maximum=100); s.closed = []; s.busy_perm = False
         c = QWidget()
-        if s.glassy and UI["liquid_acrylic"]:
-            c.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
-            c.setStyleSheet("background:transparent")
+        if s.glassy:
+            c.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+            c.setStyleSheet("background:transparent;border:0")
         cl = QVBoxLayout(c); cl.setContentsMargins(0, 0, 0, 0); cl.setSpacing(0)
         cl.addWidget(s.prog); cl.addWidget(s.tabs); s.setCentralWidget(c)
         plus = QToolButton(text="+"); plus.clicked.connect(lambda: s.tab()); s.tabs.setCornerWidget(plus, Qt.Corner.TopLeftCorner)
@@ -311,6 +300,8 @@ class Win(QMainWindow):
         s.menu = m
         if s.glassy:                                 # layer 2: replace the Qt bars with the floating HTML glass chrome
             s.tb.hide(); s.prog.hide(); s.tabs.tabBar().hide(); s.tabs.cornerWidget(Qt.Corner.TopLeftCorner).hide()
+            s.glass_canvas = GlassCanvas(c); s.glass_canvas.setGeometry(c.rect())
+            s.glass_canvas.set_theme(QColor(UI["bg"]).lightness() < 140); s.glass_canvas.lower()
             s.glass = Chrome(s); c = s.centralWidget(); s.statusBar().hide()          # no black strip at the bottom
             top = Qt.WidgetAttribute.WA_AlwaysStackOnTop
             s.find.setParent(c); s.find.setFixedWidth(240); s.find.setAttribute(top)
@@ -438,6 +429,10 @@ class Win(QMainWindow):
                 if q: x, y, w, h = map(int, q.split(",")); r = r.united(QRegion(x, y, w, h))
             g = s.glass; g.cur_h = 8 if a.endswith(",8") and ";" not in a else g.H     # bars hidden: overlay shrinks to a hot zone
             g.place(); g.setMask(r); g.sig = None
+            if getattr(s, "glass_canvas", None):
+                panels = [QRect(*map(int, q.split(","))) for q in a.split(";") if q]
+                s.glass_canvas.set_theme(QColor(UI["bg"]).lightness() < 140)
+                s.glass_canvas.set_panels(panels if g.cur_h > 8 else [])
 
     def open_dev(s):
         from harpye_dev import open_dev; open_dev(s)        # loaded only when used
