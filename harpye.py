@@ -56,14 +56,14 @@ QToolBar{background:qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 rgba(@W@,@G1@),st
 QToolBar QToolButton{min-width:34px;max-width:34px;min-height:30px;font-size:17px}
 QLineEdit,QComboBox,QSpinBox{background:rgba(@W@,@G@);border:1px solid rgba(@W@,@GH@);border-radius:@R@px;padding:6px 12px;color:@FG@;selection-background-color:@A@}
 QLineEdit:focus{background:rgba(@W@,@GH@);border:1px solid @A@}QLineEdit[bad="true"]{border:1px solid #e5484d}
-QComboBox QAbstractItemView{background:@BG@;color:@FG@;selection-background-color:@A@;border:1px solid rgba(@W@,@GH@)}
+QComboBox QAbstractItemView{background:rgba(@W@,196);color:@FG@;selection-background-color:@A@;border:1px solid rgba(@W@,@GH@);border-radius:@R2@px}
 QPushButton{background:rgba(@W@,@G@);border:1px solid rgba(@W@,@GH@);border-radius:@R2@px;padding:6px 14px;color:@FG@}QPushButton:hover{background:rgba(@W@,@GH@)}
 QToolButton{border:0;border-radius:@R2@px;padding:2px 8px;color:@FG@;font-size:16px}QToolButton:hover{background:rgba(@W@,@GH@)}QToolButton::menu-indicator{image:none;width:0}
 QTabBar::tab{background:rgba(@W@,@G@);border:1px solid rgba(@W@,@GH@);color:@FG@;border-radius:@R2@px;padding:6px 14px;margin:@PAD@px 3px;min-width:90px;max-width:200px}
 QTabBar::tab:hover{background:rgba(@W@,@GH@)}
 QTabBar::tab:selected{background:qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 rgba(@AR@,100),stop:1 rgba(@AR@,40));border:1px solid rgba(@AR@,150)}
 QProgressBar{border:0;background:transparent;min-height:2px;max-height:2px}QProgressBar::chunk{background:@A@}
-QMenu{background:@BG@;color:@FG@;border:1px solid rgba(@W@,@GH@);border-radius:@R2@px;padding:6px}QMenu::item{padding:7px 22px;border-radius:@R2@px}QMenu::item:selected{background:rgba(@AR@,90)}
+QMenu{background:rgba(@W@,188);color:@FG@;border:1px solid rgba(@W@,@GH@);border-radius:@R2@px;padding:6px}QMenu::item{padding:7px 22px;border-radius:@R2@px}QMenu::item:selected{background:rgba(@AR@,90)}
 QListWidget{background:@BG@;color:@FG@;border:0}
 QSlider::groove:horizontal{height:4px;background:rgba(@W@,50);border-radius:2px}QSlider::sub-page:horizontal{background:@A@;border-radius:2px}QSlider::handle:horizontal{background:@A@;width:14px;margin:-6px 0;border-radius:7px}
 QCheckBox::indicator{width:16px;height:16px;border-radius:5px;border:1px solid rgba(@W@,120);background:rgba(@W@,@G@)}QCheckBox::indicator:checked{background:@A@;border-color:@A@}\nQGroupBox{border:1px solid rgba(@W@,@GH@);border-radius:@R@px;margin-top:10px;padding:12px 10px 10px;color:@FG@;font-weight:600}QGroupBox::title{subcontrol-origin:margin;left:12px;padding:0 6px}\nQTabWidget::pane{border:1px solid rgba(@W@,@GH@);border-radius:@R@px}QScrollArea{background:transparent}"""
@@ -130,7 +130,8 @@ def newtab():
     fx, L = UI["newtab"], []
     if UI["bgimg"]: L.append(f"url('{QUrl.fromLocalFile(UI['bgimg']).toString()}') center/cover fixed")
     if fx == 1: L.append("radial-gradient(640px 420px at 50% 40%,rgba(@AR@,.24),transparent 70%)")
-    css = (NT + (NT1 if fx else "") + (NT2 if fx == 2 else "")).replace("@BGL@", ",".join(L + ["@BG@"]))
+    # Keep the document's base transparent: the native window backdrop can show through.
+    css = (NT + (NT1 if fx else "") + (NT2 if fx == 2 else "")).replace("@BGL@", ",".join(L + ["transparent"]))
     head = (LOGO + "<h1>HARPYE</h1>") if UI["logo"] else ""
     mode = "light" if QColor(UI["bg"]).lightness() > 140 else "dark"
     return (f"<title>New tab</title><meta name=viewport content='width=device-width'><meta name=color-scheme content={mode}>"
@@ -141,11 +142,10 @@ def newtab():
 def apply_ui():
     app = QApplication.instance(); app.setFont(QFont(UI["font"], UI["fsize"])); app.setStyleSheet(sub(QSS))
     for w in wins:
-        mica(w, UI["mica"])
         if getattr(w, "glassy", False):
-            if UI["liquid_acrylic"]: acrylic(w)
-            elif getattr(w, "_harpye_window_effect", None):
-                remove_windows_backdrop(int(w.winId()), window=w)
+            acrylic(w)
+        else:
+            mica(w, UI["mica"])
     cfg["ui"] = UI
 
 DB = sqlite3.connect(HOME / "harpye.db")
@@ -196,16 +196,20 @@ def make_profile(private, parent):
     p.setSpellCheckEnabled(False)
     return p
 
-def mica(w, on=False):           # Windows 11: optional Mica title bar + dark/light frame (ignored elsewhere)
-    if sys.platform != "win32" or getattr(w, "glassy", False): return
-    try:
-        import ctypes; h, d = int(w.winId()), ctypes.windll.dwmapi.DwmSetWindowAttribute
-        for a, v in ((20, int(QColor(UI["bg"]).lightness() < 140)), (38, 2 if on else 1)): d(h, a, ctypes.byref(ctypes.c_int(v)), 4)
-    except Exception: pass
+def mica(w, on=False):
+    """Optional native Mica for the standard framed window; failures are logged by the Win32 layer."""
+    if sys.platform != "win32" or getattr(w, "glassy", False) or not on:
+        return False
+    return apply_windows_backdrop(
+        int(w.winId()), QColor(UI["bg"]).lightness() < 140, window=w, backdrop="main"
+    )
 
 def acrylic(w):
-    """Apply the real Windows Acrylic backdrop through the PyQt6 composition wrapper."""
-    return apply_windows_backdrop(int(w.winId()), QColor(UI["bg"]).lightness() < 140, window=w)
+    """Apply a real system backdrop to the frameless browser; Acrylic or Mica is user-selectable."""
+    mode = "transient" if UI.get("liquid_acrylic", True) else "main"
+    return apply_windows_backdrop(
+        int(w.winId()), QColor(UI["bg"]).lightness() < 140, window=w, backdrop=mode
+    )
 
 SENS = re.compile(r"[?&#;](access_token|id_token|token|code|key|apikey|api_key|secret|password|passwd|pwd|session|sid|auth|sig|signature|otp|reset)=", re.I)
 def sensitive(u): return bool(SENS.search(u))          # such URLs are never saved to history / session
@@ -243,7 +247,10 @@ class SafePage(QWebEnginePage):
 class View(QWebEngineView):
     def __init__(s, win):
         super().__init__(); s.win, s.away = win, None
+        s.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        s.setStyleSheet("background:transparent;border:0")
         s.setPage(SafePage(win.prof, s))
+        s.page().setBackgroundColor(QColor(Qt.GlobalColor.transparent))
     def createWindow(s, _): return s.win.tab("about:blank")
 
 class Win(QMainWindow):
@@ -263,6 +270,8 @@ class Win(QMainWindow):
         if s.glassy:
             c.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
             c.setStyleSheet("background:transparent;border:0")
+            s.tabs.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+            s.tabs.setStyleSheet("QTabWidget::pane{background:transparent;border:0}")
         cl = QVBoxLayout(c); cl.setContentsMargins(0, 0, 0, 0); cl.setSpacing(0)
         cl.addWidget(s.prog); cl.addWidget(s.tabs); s.setCentralWidget(c)
         plus = QToolButton(text="+"); plus.clicked.connect(lambda: s.tab()); s.tabs.setCornerWidget(plus, Qt.Corner.TopLeftCorner)
@@ -274,7 +283,7 @@ class Win(QMainWindow):
                      ("⟳", lambda: s.cur().reload())): tb.addAction(s.act(g, f))
         s.bar = QLineEdit(placeholderText="Search Google or type a URL")
         s.bar.returnPressed.connect(lambda: s.cur().load(to_url(s.bar.text()))); tb.addWidget(s.bar)
-        m, b = QMenu(s), QToolButton(); b.setText("⋯"); b.setMenu(m)
+        m, b = QMenu(s), QToolButton(); m.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True); b.setText("⋯"); b.setMenu(m)
         b.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup); tb.addWidget(b)
         keys = [("New tab", "Ctrl+T", lambda: s.tab()), ("Private window", "Ctrl+Shift+N", s.private_win),
                 ("Bookmark page", "Ctrl+D", s.bookmark), ("Bookmarks", "Ctrl+B", lambda: s.listing("bookmarks")),
@@ -295,7 +304,7 @@ class Win(QMainWindow):
             if n: m.addAction(s.act(f"{n}\t{k}", f))
         m.addSeparator()
         m.addAction(s.act("Reset site permissions", lambda: [p.reset() for p in s.prof.listAllPermissions()]))
-        sub = m.addMenu("Clear on exit")
+        sub = m.addMenu("Clear on exit"); sub.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         for k, n in (("cookies", "Cookies & site data"), ("cache", "Cache"), ("history", "History")):
             a = sub.addAction(n); a.setCheckable(True); a.setChecked(k in cfg["exit"])
             a.toggled.connect(lambda on, k=k: (cfg.update(exit=sorted(set(cfg["exit"]) ^ {k})), save()))
@@ -519,7 +528,9 @@ class Win(QMainWindow):
         DB.execute("DELETE FROM history"); DB.commit(); s.say("Cleared", 3000)
 
     def private_win(s):
-        w = Win(True); wins.append(w); w.tab(); w.show(); mica(w, UI["mica"]); w.glassy and UI["liquid_acrylic"] and acrylic(w)
+        w = Win(True); wins.append(w); w.tab(); w.show()
+        if w.glassy: acrylic(w)
+        else: mica(w, UI["mica"])
 
     def closeEvent(s, e):
         if not s.private:
@@ -539,14 +550,14 @@ class Settings(QDialog):
         s.setWindowTitle(s.tr("Configurações do Harpye", "Harpye Settings"))
         screen = s.screen() or QApplication.primaryScreen()
         available = screen.availableGeometry() if screen else QRect(0, 0, 1280, 800)
-        s.setMinimumSize(min(520, max(360, available.width() - 48)),
-                         min(380, max(320, available.height() - 48)))
-        s.resize(min(740, available.width() - 32), min(700, available.height() - 32))
+        max_w, max_h = max(300, available.width() - 32), max(280, available.height() - 32)
+        s.setMinimumSize(min(520, max_w), min(360, max_h))
+        s.resize(min(760, max_w), min(720, max_h))
         settings_qss = sub(sub(QSS) + """
-            QDialog#SettingsDialog { background: rgba(12,14,20,72); color: @FG@; }
-            QDialog#SettingsDialog QGroupBox { background: rgba(255,255,255,9); border: 1px solid rgba(255,255,255,34); border-radius: 16px; margin-top: 12px; padding: 14px 10px 10px; }
+            QDialog#SettingsDialog { background: rgba(12,14,20,38); color: @FG@; border: 1px solid rgba(255,255,255,42); border-radius: 22px; }
+            QDialog#SettingsDialog QGroupBox { background: qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 rgba(255,255,255,12),stop:0.55 rgba(255,255,255,5),stop:1 rgba(255,255,255,9)); border: 1px solid rgba(255,255,255,38); border-radius: 17px; margin-top: 12px; padding: 14px 10px 10px; }
             QDialog#SettingsDialog QGroupBox::title { subcontrol-origin: margin; left: 14px; padding: 0 7px; }
-            QDialog#SettingsDialog QTabWidget::pane { background: rgba(255,255,255,8); border: 1px solid rgba(255,255,255,30); border-radius: 16px; }
+            QDialog#SettingsDialog QTabWidget::pane { background: rgba(255,255,255,7); border: 1px solid rgba(255,255,255,38); border-radius: 17px; }
             QDialog#SettingsDialog QTabBar::tab { min-width: 0; padding: 8px 13px; border-radius: 12px; }
             QDialog#SettingsDialog QLineEdit, QDialog#SettingsDialog QComboBox, QDialog#SettingsDialog QSpinBox, QDialog#SettingsDialog QFontComboBox { min-height: 22px; background: rgba(255,255,255,10); border: 1px solid rgba(255,255,255,38); border-radius: 11px; padding: 6px 10px; }
             QDialog#SettingsDialog QPushButton { min-height: 24px; background: rgba(255,255,255,11); border: 1px solid rgba(255,255,255,40); border-radius: 12px; padding: 7px 14px; }
@@ -557,7 +568,7 @@ class Settings(QDialog):
             QDialog#SettingsDialog QScrollBar:horizontal { height: 0; }
         """)
         if QColor(UI["bg"]).lightness() > 140:
-            settings_qss = settings_qss.replace("rgba(12,14,20,72)", "rgba(245,247,252,190)")
+            settings_qss = settings_qss.replace("rgba(12,14,20,38)", "rgba(245,247,252,58)")
         s.setStyleSheet(settings_qss)
         s.ctl = {}
 
@@ -592,14 +603,17 @@ class Settings(QDialog):
             scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
             scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
             scroll.setMinimumWidth(0)
+            scroll.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+            scroll.setViewportMargins(0, 0, 0, 0)
             content = QWidget()
             content.setMinimumWidth(0)
+            content.setMinimumHeight(0)
             content.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
             stack = QVBoxLayout(content)
-            stack.setContentsMargins(2, 2, 8, 8)
+            stack.setContentsMargins(2, 2, 2, 4)
             stack.setSpacing(10)
             scroll.setWidget(content)
-            outer.addWidget(scroll)
+            outer.addWidget(scroll, 1)
             tabs.addTab(root, name)
             return stack
 
@@ -611,9 +625,10 @@ class Settings(QDialog):
             form.setContentsMargins(12, 16, 12, 12)
             form.setHorizontalSpacing(12)
             form.setVerticalSpacing(10)
-            form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
+            # Put each descriptive label above its control: no squeezed first column or clipped first letters.
+            form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapAllRows)
             form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
-            form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+            form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
             form.setFormAlignment(Qt.AlignmentFlag.AlignTop)
             stack.addWidget(group)
             return form
@@ -735,9 +750,11 @@ class Settings(QDialog):
     def showEvent(s, event):
         super().showEvent(event)
         if sys.platform == "win32":
-            ok = apply_windows_backdrop(int(s.winId()), QColor(UI["bg"]).lightness() < 140, window=s)
+            ok = apply_windows_backdrop(
+                int(s.winId()), QColor(UI["bg"]).lightness() < 140, window=s, backdrop="transient"
+            )
             if not ok:
-                print("[Harpye] Settings backdrop unavailable; using translucent QSS surface.", file=sys.stderr)
+                print("[Harpye] Native settings backdrop unavailable; see ~/.harpye/glass.log.", file=sys.stderr)
 
     def tr(s, pt, en):
         return en if UI["language"] == "en" else pt
@@ -777,6 +794,7 @@ class Settings(QDialog):
         label_widget = QLabel(label)
         label_widget.setWordWrap(True)
         label_widget.setMinimumWidth(0)
+        label_widget.setContentsMargins(2, 2, 2, 2)
         label_widget.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         s.ctl[key] = (w, put)
         f.addRow(label_widget, w)
@@ -823,7 +841,10 @@ def main():
     apply_ui(); w = Win(); wins.append(w)
     ses = [u for u in cfg["session"] if isinstance(u, str) and u.startswith(("http://", "https://"))]     # cfg.json is untrusted
     for u in ses or [None]: w.tab(u)
-    w.show(); mica(w, UI["mica"]); w.glassy and UI["liquid_acrylic"] and acrylic(w); w.fade(); code = app.exec(); apply_pending(); sys.exit(code)
+    w.show()
+    if w.glassy: acrylic(w)
+    else: mica(w, UI["mica"])
+    w.fade(); code = app.exec(); apply_pending(); sys.exit(code)
 
 if __name__ == "__main__":
     main()

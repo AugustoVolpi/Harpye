@@ -20,7 +20,7 @@ Harpye is a lightweight, privacy-focused desktop web browser for Windows, built 
 
 ## Run from source
 
-Requires Python 3.10+ on Windows. Runtime dependencies are installed from `requirements.txt`; on Windows this includes `PyQt6-Frameless-Window` (Win32 Acrylic/Mica composition wrapper) and `pywin32` (Win32 APIs used by the wrapper).
+Requires Python 3.10+ on Windows. Runtime dependencies are installed from `requirements.txt`. Windows backdrop composition uses the native DWM and SetWindowCompositionAttribute APIs through Python's standard-library `ctypes`, so no additional Win32 wrapper package is required.
 
 ```
 pip install -r requirements.txt

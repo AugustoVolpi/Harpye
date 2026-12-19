@@ -20,6 +20,9 @@ if not _logger.handlers:
         _handler = logging.FileHandler(_log_dir / "glass.log", encoding="utf-8")
         _handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
         _logger.addHandler(_handler)
+        _console = logging.StreamHandler(sys.stderr)
+        _console.setFormatter(logging.Formatter("[Harpye Glass] %(levelname)s %(message)s"))
+        _logger.addHandler(_console)
         _logger.setLevel(logging.INFO)
     except Exception:
         logging.basicConfig(level=logging.INFO)
@@ -227,116 +230,192 @@ class GlassCanvas(QWidget):
         p.end()
 
 
-def apply_windows_backdrop(hwnd, dark=True, window=None):
-    """Apply verified Win32 Acrylic, then DWM Mica, then legacy blur; log every fallback."""
-    if sys.platform != "win32" or not hwnd:
-        _logger.info("Native backdrop skipped (platform=%s, hwnd=%r)", sys.platform, hwnd)
-        return False
+def _windows_build_info():
+    """Return the real Windows build from the registry, with RtlGetVersion fallback."""
+    if sys.platform != "win32":
+        return 0, 0, 0, 0
+    try:
+        import winreg
+        key_path = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion"
+        access = winreg.KEY_READ | getattr(winreg, "KEY_WOW64_64KEY", 0)
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, key_path, 0, access) as key:
+            values = {}
+            for name in ("CurrentBuildNumber", "CurrentBuild", "UBR", "ProductName"):
+                try:
+                    values[name] = winreg.QueryValueEx(key, name)[0]
+                except OSError:
+                    pass
+        raw_build = values.get("CurrentBuildNumber", values.get("CurrentBuild", 0))
+        build = int(raw_build)
+        ubr = int(values.get("UBR", 0))
+        if build:
+            _logger.info("Windows version from registry: %s build %d.%d", values.get("ProductName", "Windows"), build, ubr)
+            return 10, 0, build, ubr
+    except Exception:
+        _logger.exception("Could not read Windows CurrentBuild/UBR; trying RtlGetVersion")
+    try:
+        import ctypes
+        class RTL_OSVERSIONINFOEXW(ctypes.Structure):
+            _fields_ = [
+                ("dwOSVersionInfoSize", ctypes.c_ulong),
+                ("dwMajorVersion", ctypes.c_ulong),
+                ("dwMinorVersion", ctypes.c_ulong),
+                ("dwBuildNumber", ctypes.c_ulong),
+                ("dwPlatformId", ctypes.c_ulong),
+                ("szCSDVersion", ctypes.c_wchar * 128),
+                ("wServicePackMajor", ctypes.c_ushort),
+                ("wServicePackMinor", ctypes.c_ushort),
+                ("wSuiteMask", ctypes.c_ushort),
+                ("wProductType", ctypes.c_ubyte),
+                ("wReserved", ctypes.c_ubyte),
+            ]
+        version = RTL_OSVERSIONINFOEXW()
+        version.dwOSVersionInfoSize = ctypes.sizeof(version)
+        rtl = ctypes.WinDLL("ntdll").RtlGetVersion
+        rtl.argtypes = [ctypes.POINTER(RTL_OSVERSIONINFOEXW)]
+        rtl.restype = ctypes.c_long
+        status = int(rtl(ctypes.byref(version)))
+        if status == 0:
+            result = (int(version.dwMajorVersion), int(version.dwMinorVersion), int(version.dwBuildNumber), 0)
+            _logger.info("Windows version from RtlGetVersion: %d.%d build %d", *result[:3])
+            return result
+        _logger.error("RtlGetVersion failed (NTSTATUS=0x%08X)", status & 0xFFFFFFFF)
+    except Exception:
+        _logger.exception("RtlGetVersion fallback failed")
+    try:
+        v = sys.getwindowsversion()
+        return int(v.major), int(v.minor), int(v.build), 0
+    except Exception:
+        _logger.exception("All Windows version detection methods failed")
+        return 0, 0, 0, 0
+
+
+def _set_win32_accent(hwnd, state, gradient_abgr, label):
+    """Set WCA_ACCENT_POLICY using only ctypes; ABGR's high byte is real opacity."""
     try:
         import ctypes
         from ctypes import wintypes
-        from qframelesswindow.windows.window_effect import WindowsWindowEffect
-        from qframelesswindow.windows.c_structures import (
-            ACCENT_POLICY, ACCENT_STATE, WINDOWCOMPOSITIONATTRIB,
-            WINDOWCOMPOSITIONATTRIBDATA,
+        class ACCENT_POLICY(ctypes.Structure):
+            _fields_ = [
+                ("AccentState", ctypes.c_int),
+                ("AccentFlags", ctypes.c_int),
+                ("GradientColor", ctypes.c_uint32),
+                ("AnimationId", ctypes.c_int),
+            ]
+        class WINDOWCOMPOSITIONATTRIBDATA(ctypes.Structure):
+            _fields_ = [
+                ("Attribute", ctypes.c_int),
+                ("Data", ctypes.c_void_p),
+                ("SizeOfData", ctypes.c_size_t),
+            ]
+        policy = ACCENT_POLICY(int(state), 2, int(gradient_abgr), 0)
+        data = WINDOWCOMPOSITIONATTRIBDATA(
+            19, ctypes.cast(ctypes.pointer(policy), ctypes.c_void_p), ctypes.sizeof(policy)
         )
-        effect = WindowsWindowEffect(window)
-        fn = effect.SetWindowCompositionAttribute
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        fn = user32.SetWindowCompositionAttribute
         fn.argtypes = [wintypes.HWND, ctypes.POINTER(WINDOWCOMPOSITIONATTRIBDATA)]
         fn.restype = wintypes.BOOL
-        policy = ACCENT_POLICY()
-        policy.AccentState = ACCENT_STATE.ACCENT_ENABLE_ACRYLICBLURBEHIND.value
-        policy.AccentFlags = 0x20 | 0x40 | 0x80 | 0x100
-        rgba = "18181818" if dark else "F4F4F425"
-        policy.GradientColor = int("".join(rgba[i:i+2] for i in range(6, -1, -2)), 16)
-        policy.AnimationId = 0
-        data = WINDOWCOMPOSITIONATTRIBDATA()
-        data.Attribute = WINDOWCOMPOSITIONATTRIB.WCA_ACCENT_POLICY.value
-        data.Data = ctypes.pointer(policy)
-        data.SizeOfData = ctypes.sizeof(policy)
-        if fn(wintypes.HWND(hwnd), ctypes.byref(data)):
-            _logger.info("Acrylic enabled via SetWindowCompositionAttribute (build=%s)", sys.getwindowsversion().build)
-            if window is not None:
-                window._harpye_window_effect = effect
-            return True
-        _logger.warning("Acrylic API returned FALSE (winerror=%s); trying DWM Mica", ctypes.get_last_error())
+        ctypes.set_last_error(0)
+        ok = bool(fn(wintypes.HWND(int(hwnd)), ctypes.byref(data)))
+        if ok:
+            _logger.info("%s returned TRUE (WCA_ACCENT_POLICY state=%d ABGR=0x%08X)", label, state, gradient_abgr)
+        else:
+            _logger.error("%s returned FALSE (GetLastError=%d, state=%d)", label, ctypes.get_last_error(), state)
+        return ok
     except Exception:
-        _logger.exception("Acrylic wrapper initialization failed; trying native DWM Mica")
+        _logger.exception("%s could not be called", label)
+        return False
+
+
+def apply_windows_backdrop(hwnd, dark=True, window=None, backdrop="main"):
+    """Use Win11 DWM system backdrops; fall back explicitly to translucent Win32 Acrylic/blur."""
+    if sys.platform != "win32" or not hwnd:
+        _logger.warning("Native backdrop unavailable (platform=%s, hwnd=%r)", sys.platform, hwnd)
+        return False
+
+    major, minor, build, ubr = _windows_build_info()
+    dark = bool(dark)
+    backdrop_type = 2 if backdrop == "main" else 3  # MAINWINDOW=Mica; TRANSIENTWINDOW=Acrylic
+    try:
+        import ctypes
+        from ctypes import wintypes
+        hwnd_t = wintypes.HWND(int(hwnd))
+
+        if build >= 22000:
+            dwm = ctypes.WinDLL("dwmapi", use_last_error=True)
+            fn = dwm.DwmSetWindowAttribute
+            fn.argtypes = [wintypes.HWND, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD]
+            fn.restype = ctypes.c_long
+
+            def set_dwm(attribute, value, name):
+                native_value = ctypes.c_int(int(value))
+                hr = int(fn(hwnd_t, int(attribute), ctypes.byref(native_value), ctypes.sizeof(native_value)))
+                ok = (hr & 0xFFFFFFFF) == 0
+                if ok:
+                    _logger.info("%s succeeded (HRESULT=0x%08X, build=%d.%d)", name, hr & 0xFFFFFFFF, build, ubr)
+                else:
+                    _logger.error("%s failed (HRESULT=0x%08X, build=%d.%d)", name, hr & 0xFFFFFFFF, build, ubr)
+                return ok
+
+            set_dwm(20, 1 if dark else 0, "DWMWA_USE_IMMERSIVE_DARK_MODE")
+            backdrop_ok = set_dwm(38, backdrop_type, "DWMWA_SYSTEMBACKDROP_TYPE")
+            set_dwm(33, 2, "DWMWA_WINDOW_CORNER_PREFERENCE/DWMWCP_ROUND")
+            if backdrop_ok:
+                _logger.info("Native DWM backdrop ACTIVE: %s (type=%d)", "MAINWINDOW/Mica" if backdrop_type == 2 else "TRANSIENTWINDOW/Acrylic", backdrop_type)
+                if window is not None:
+                    window._harpye_native_backdrop = ("dwm", backdrop_type)
+                return True
+            _logger.warning("DWM system backdrop was rejected; falling back to WCA Acrylic/blur.")
+
+        # Windows 10 / unsupported DWM builds: AccentPolicy color uses ABGR, alpha 0x66
+        # so the material stays translucent instead of becoming an opaque painted panel.
+        accent_abgr = 0x66181818 if dark else 0x66F4F4F4
+        acrylic_state = 4 if build >= 17134 else 3  # ACCENT_ENABLE_ACRYLICBLURBEHIND / BLURBEHIND
+        if _set_win32_accent(hwnd, acrylic_state, accent_abgr, "SetWindowCompositionAttribute Acrylic/blur"):
+            if window is not None:
+                window._harpye_native_backdrop = ("wca", acrylic_state)
+            return True
+        if acrylic_state == 4:
+            _logger.warning("WCA Acrylic failed; retrying ACCENT_ENABLE_BLURBEHIND.")
+            if _set_win32_accent(hwnd, 3, 0x55181818 if dark else 0x55F4F4F4, "SetWindowCompositionAttribute blur fallback"):
+                if window is not None:
+                    window._harpye_native_backdrop = ("wca", 3)
+                return True
+
+        _logger.error("All native backdrop paths failed on Windows build %d.%d; no native glass is active.", build, ubr)
+        return False
+    except Exception:
+        _logger.exception("Native Windows backdrop initialization failed (build=%d.%d)", build, ubr)
+        return False
+
+
+def remove_windows_backdrop(hwnd, window=None):
+    """Remove AccentPolicy and reset DWM backdrop; every Win32 return is logged."""
+    if sys.platform != "win32" or not hwnd:
+        _logger.warning("Cannot remove native backdrop (platform=%s, hwnd=%r)", sys.platform, hwnd)
+        return False
+    accent_ok = _set_win32_accent(hwnd, 0, 0x00000000, "Remove SetWindowCompositionAttribute accent")
+    dwm_ok = False
     try:
         import ctypes
         from ctypes import wintypes
         dwm = ctypes.WinDLL("dwmapi", use_last_error=True)
-        hwnd_t = wintypes.HWND(hwnd)
-        dark_value, backdrop = ctypes.c_int(1 if dark else 0), ctypes.c_int(2)
-        hr_dark = dwm.DwmSetWindowAttribute(hwnd_t, 20, ctypes.byref(dark_value), ctypes.sizeof(dark_value))
-        hr_backdrop = dwm.DwmSetWindowAttribute(hwnd_t, 38, ctypes.byref(backdrop), ctypes.sizeof(backdrop))
-        class MARGINS(ctypes.Structure):
-            _fields_ = [("left", ctypes.c_int), ("right", ctypes.c_int), ("top", ctypes.c_int), ("bottom", ctypes.c_int)]
-        margins = MARGINS(-1, -1, -1, -1)
-        dwm.DwmExtendFrameIntoClientArea(hwnd_t, ctypes.byref(margins))
-        if hr_backdrop == 0:
-            _logger.warning("Acrylic unavailable; DWM Mica enabled (dark_status=%s)", hr_dark)
-            return True
-        _logger.warning("DWM Mica failed (HRESULT=0x%08X); trying legacy blur", hr_backdrop & 0xFFFFFFFF)
-    except Exception:
-        _logger.exception("DWM Mica fallback failed; trying legacy blur")
-    try:
-        import ctypes
-        from ctypes import wintypes
-        user32 = ctypes.WinDLL("user32", use_last_error=True)
-        class ACCENT_POLICY(ctypes.Structure):
-            _fields_ = [("AccentState", ctypes.c_int), ("AccentFlags", ctypes.c_int),
-                        ("GradientColor", ctypes.c_uint), ("AnimationId", ctypes.c_int)]
-        class WINDOWCOMPOSITIONATTRIBDATA(ctypes.Structure):
-            _fields_ = [("Attribute", ctypes.c_int), ("Data", ctypes.c_void_p),
-                        ("SizeOfData", ctypes.c_size_t)]
-        policy = ACCENT_POLICY(3, 2, 0x14181818 if dark else 0x14F4F4F4, 0)
-        data = WINDOWCOMPOSITIONATTRIBDATA(19, ctypes.cast(ctypes.pointer(policy), ctypes.c_void_p), ctypes.sizeof(policy))
-        fn = user32.SetWindowCompositionAttribute
-        fn.argtypes = [wintypes.HWND, ctypes.POINTER(WINDOWCOMPOSITIONATTRIBDATA)]
-        fn.restype = wintypes.BOOL
-        ok = bool(fn(wintypes.HWND(hwnd), ctypes.byref(data)))
-        if ok:
-            _logger.warning("Using legacy DWM blur; Acrylic and Mica were unavailable")
+        fn = dwm.DwmSetWindowAttribute
+        fn.argtypes = [wintypes.HWND, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD]
+        fn.restype = ctypes.c_long
+        value = ctypes.c_int(1)  # DWMSBT_NONE
+        hr = int(fn(wintypes.HWND(int(hwnd)), 38, ctypes.byref(value), ctypes.sizeof(value)))
+        dwm_ok = (hr & 0xFFFFFFFF) == 0
+        if dwm_ok:
+            _logger.info("Reset DWMWA_SYSTEMBACKDROP_TYPE to DWMSBT_NONE (HRESULT=0x%08X)", hr & 0xFFFFFFFF)
         else:
-            _logger.error("All native backdrop methods failed (winerror=%s)", ctypes.get_last_error())
-        return ok
+            _logger.warning("Reset DWMWA_SYSTEMBACKDROP_TYPE unsupported/failed (HRESULT=0x%08X)", hr & 0xFFFFFFFF)
     except Exception:
-        _logger.exception("All native backdrop methods failed; translucent QSS fallback remains active")
-        return False
-
-def remove_windows_backdrop(hwnd, window=None):
-    """Disable the current Windows accent policy without truncating 64-bit HWND values."""
-    if sys.platform != "win32" or not hwnd:
-        return False
-    try:
-        import ctypes
-        from ctypes import wintypes
-        from qframelesswindow.windows.window_effect import WindowsWindowEffect
-        from qframelesswindow.windows.c_structures import (
-            ACCENT_POLICY, ACCENT_STATE, WINDOWCOMPOSITIONATTRIB,
-            WINDOWCOMPOSITIONATTRIBDATA,
-        )
-        effect = WindowsWindowEffect(window)
-        fn = effect.SetWindowCompositionAttribute
-        fn.argtypes = [wintypes.HWND, ctypes.POINTER(WINDOWCOMPOSITIONATTRIBDATA)]
-        fn.restype = wintypes.BOOL
-        policy = ACCENT_POLICY()
-        policy.AccentState = ACCENT_STATE.ACCENT_DISABLED.value
-        data = WINDOWCOMPOSITIONATTRIBDATA()
-        data.Attribute = WINDOWCOMPOSITIONATTRIB.WCA_ACCENT_POLICY.value
-        data.Data = ctypes.pointer(policy)
-        data.SizeOfData = ctypes.sizeof(policy)
-        ok = bool(fn(wintypes.HWND(hwnd), ctypes.byref(data)))
-        if ok:
-            _logger.info("Windows backdrop disabled")
-        else:
-            _logger.warning("Windows backdrop disable API returned FALSE (winerror=%s)", ctypes.get_last_error())
-        return ok
-    except Exception:
-        _logger.exception("Could not disable Windows backdrop")
-        return False
-
+        _logger.exception("Could not reset DWM system backdrop")
+    if window is not None:
+        window._harpye_native_backdrop = None
+    return accent_ok or dwm_ok
 
 
 class Page(QWebEnginePage):
@@ -356,7 +435,7 @@ class Chrome(QWebEngineView):
         super().__init__(win.centralWidget()); s.win, s.last, s.sig, s.cache, s.cur_h = win, "", None, {}, s.H
         s.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground); s.setStyleSheet("background:transparent")
         s.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)
-        s._prof = QWebEngineProfile(s); s.setPage(Page(s._prof, win, s)); s.page().setBackgroundColor(QColor(0, 0, 0, 0))
+        s._prof = QWebEngineProfile(s); s.setPage(Page(s._prof, win, s)); s.page().setBackgroundColor(QColor(Qt.GlobalColor.transparent))
         s.setHtml(HTML); s.show(); s.raise_()
         s.prev, s.mar = None, None; s._last_snap = 0.0
         s.timer = QTimer(s); s.timer.timeout.connect(s.tick); s.timer.start(150)

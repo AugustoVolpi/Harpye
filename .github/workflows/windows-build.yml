@@ -26,15 +26,17 @@ jobs:
           python -m pip check
       - name: Compile and import Python modules
         run: |
-          python -m compileall -q harpye.py harpye_dev.py harpye_glass.py make_icon.py
+          python -m compileall -q harpye.py harpye_dev.py harpye_glass.py make_icon.py tests/test_qwebengine_interaction.py
           python -c "import harpye; import harpye_dev; import harpye_glass; print('Python imports OK')"
       - name: Settings layout smoke test
         run: |
           python -c "from PyQt6.QtCore import Qt; from PyQt6.QtWidgets import QApplication, QWidget, QScrollArea, QLabel; import harpye; app=QApplication([]); dlg=harpye.Settings(QWidget()); dlg.resize(560,500); dlg.show(); app.processEvents(); areas=dlg.findChildren(QScrollArea); assert areas and all(x.horizontalScrollBarPolicy()==Qt.ScrollBarPolicy.ScrollBarAlwaysOff for x in areas); labels=dlg.findChildren(QLabel); assert all(x.geometry().left()>=0 and x.geometry().right()<=x.parentWidget().width() for x in labels if x.parentWidget() and x.parentWidget().width()>0); dlg.close(); print('Settings layout smoke test OK')"
+      - name: QWebEngine transparency and real input smoke test
+        run: python tests/test_qwebengine_interaction.py
       - name: Generate application and installer artwork
         run: python make_icon.py
       - name: Build the onedir application
-        run: pyinstaller --noconfirm --clean --windowed --name Harpye --icon harpye.ico --collect-all qframelesswindow --collect-all win32com --hidden-import win32comext.shell.shellcon --hidden-import win32print --hidden-import win32gui --hidden-import win32api --hidden-import win32con harpye.py
+        run: pyinstaller --noconfirm --clean --windowed --name Harpye --icon harpye.ico harpye.py
       - name: Install Inno Setup
         run: choco install innosetup --yes --no-progress
       - name: Compile the installer

@@ -43,7 +43,7 @@ ptbr.WipeData=Remover também seus dados do Harpye (histórico, favoritos, cooki
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
-; Recursive copy includes the PyInstaller-bundled qframelesswindow Acrylic/Mica wrapper and pywin32 runtime.
+; Recursive copy includes the complete PyInstaller onedir output.
 Source: "dist\Harpye\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
 
 [Icons]
