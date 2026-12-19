@@ -287,7 +287,8 @@ class Chrome(QWebEngineView):
 
     def tick(s):
         w, c = s.win, s.win.centralWidget(); v = w.cur()
-        if s.width() != c.width() or s.height() != s.cur_h: s.place()
+        if (s.width() != c.width() or s.height() != s.cur_h
+                or (getattr(w, "glass_canvas", None) and w.glass_canvas.size() != c.size())): s.place()
         m = 0 if w.glass_auto() else s.H
         if m != s.mar: s.mar = m; c.layout().setContentsMargins(0, m, 0, 0)       # pinned bars push the page down
         n = 500 if s.cur_h <= 10 else 220                                          # idle polling while the bars are hidden
