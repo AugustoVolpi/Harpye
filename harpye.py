@@ -112,6 +112,7 @@ def _sane():                       # cfg.json is untrusted input: validate every
     if UI["preset"] not in ("lite", "balanced", "max", "custom"): UI["preset"] = "lite"
     if UI["theme"] not in ("dark", "amoled", "light", "custom"): UI["theme"] = "dark"
     if UI["language"] not in ("pt-BR", "en"): UI["language"] = "pt-BR"
+    if UI["language"] not in ("pt-BR", "en"): UI["language"] = "pt-BR"
     p = UI["bgimg"]
     if p and not (isinstance(p, str) and p.lower().endswith((".png", ".jpg", ".jpeg", ".webp")) and "'" not in p and os.path.isfile(p)): UI["bgimg"] = ""
 _sane()
@@ -408,6 +409,8 @@ class Win(QMainWindow):
     def glass_auto(s): return UI["liquid_auto"]
     def glass_refract(s): return UI["liquid_refract"]
     def glass_live(s): return UI["liquid_live"]
+    def glass_alpha(s): return UI["glass_alpha"] / 100
+    def glass_language(s): return UI["language"]
     def focus_bar(s):
         if s.glassy: s.glass.setFocus(); s.glass.page().runJavaScript("show(8000);A.focus();A.select()")
         else: s.bar.setFocus(); s.bar.selectAll()
