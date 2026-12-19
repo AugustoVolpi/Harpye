@@ -7,7 +7,7 @@ Usage: python harpye.py [--bench]
 """
 __version__ = "1.3.2"
 __author__ = "Augusto Volpi"
-import os, sys, re, json, time, shutil, sqlite3
+import os, sys, re, json, time, shutil, sqlite3, html
 from pathlib import Path
 from urllib.parse import quote_plus
 
@@ -26,7 +26,7 @@ os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = " ".join([
     "--force-webrtc-ip-handling-policy=default_public_interface_only"]
     + (["--enable-gpu-rasterization"] + (["--ignore-gpu-blocklist"] if GPUF else []) if GPU else ["--disable-gpu"]))
 
-from PyQt6.QtCore import Qt, QUrl, QTimer, QByteArray, QPropertyAnimation, QSize, QRect
+from PyQt6.QtCore import Qt, QUrl, QTimer, QByteArray, QPropertyAnimation, QSize, QRect, QEvent
 from PyQt6.QtGui import QAction, QIcon, QPixmap, QPainter, QKeySequence, QShortcut, QDesktopServices, QColor, QFont, QFontDatabase, QCursor, QRegion
 from PyQt6.QtSvg import QSvgRenderer
 from PyQt6.QtWidgets import (QApplication, QMainWindow, QToolBar, QLineEdit, QTabWidget, QToolButton, QMenu, QLabel,
@@ -97,7 +97,7 @@ PRESETS = {
                 liquid=True, liquid_live=True, liquid_refract=True, liquid_acrylic=True)
 }
 UI = dict(preset="lite", theme="dark", accent="#8b7bff", bg="#0f1115", fg="#e7e9ee", font="Segoe UI", fsize=10, logo=True,
-          bgimg="", block=True, nocookie3=True, liquid_auto=True, savehist=True, language="pt-BR", **PRESETS["lite"])
+          bgimg="", wallpaper_enabled=True, wallpaper_preset="aurora", wallpaper_color="#8b7bff", wallpaper_file="", block=True, nocookie3=True, liquid_auto=True, savehist=True, language="pt-BR", **PRESETS["lite"])
 UI0 = dict(UI)
 UI.update({k: v for k, v in (cfg.get("ui") if isinstance(cfg.get("ui"), dict) else {}).items() if k in UI0})
 
@@ -115,6 +115,10 @@ def _sane():                       # cfg.json is untrusted input: validate every
     if UI["language"] not in ("pt-BR", "en"): UI["language"] = "pt-BR"
     p = UI["bgimg"]
     if p and not (isinstance(p, str) and p.lower().endswith((".png", ".jpg", ".jpeg", ".webp")) and "'" not in p and os.path.isfile(p)): UI["bgimg"] = ""
+    if UI["wallpaper_preset"] not in ("aurora", "liquid", "nebula"): UI["wallpaper_preset"] = "aurora"
+    if not (isinstance(UI["wallpaper_color"], str) and re.fullmatch(r"#[0-9a-fA-F]{6}", UI["wallpaper_color"])): UI["wallpaper_color"] = UI0["wallpaper_color"]
+    p = UI["wallpaper_file"]
+    if p and not (isinstance(p, str) and p.lower().endswith((".png", ".jpg", ".jpeg", ".webp", ".gif", ".mp4", ".webm")) and os.path.isfile(p)): UI["wallpaper_file"] = ""
 _sane()
 
 def tx(pt, en):
@@ -147,14 +151,50 @@ def newtab():
     fx, L = UI["newtab"], []
     if UI["bgimg"]: L.append(f"url('{QUrl.fromLocalFile(UI['bgimg']).toString()}') center/cover fixed")
     if fx == 1: L.append("radial-gradient(640px 420px at 50% 40%,rgba(@AR@,.24),transparent 70%)")
-    # Keep the document's base transparent: the native window backdrop can show through.
-    css = (NT + (NT1 if fx else "") + (NT2 if fx == 2 else "")).replace("@BGL@", ",".join(L + ["transparent"]))
+    # Transparent New Tab content lets the wallpaper sit beneath the Liquid Glass chrome.
+    wallpaper = ""
+    if UI["wallpaper_enabled"]:
+        media = UI["wallpaper_file"]
+        if media and os.path.isfile(media):
+            media_url = html.escape(QUrl.fromLocalFile(media).toString(QUrl.ComponentFormattingOption.FullyEncoded), quote=True)
+            ext = Path(media).suffix.lower()
+            if ext in (".mp4", ".webm"):
+                wallpaper = f'<div class="wallpaper media"><video autoplay muted loop playsinline preload="metadata"><source src="{media_url}"></video></div>'
+            else:
+                wallpaper = f'<div class="wallpaper media"><img src="{media_url}" alt=""></div>'
+        else:
+            wallpaper = f'<div class="wallpaper {UI["wallpaper_preset"]}" aria-hidden="true"><i></i><i></i><i></i></div>'
+    wp_css = """
+html,body{background:transparent}
+body{position:relative;isolation:isolate}
+form{position:relative;z-index:2}
+.wallpaper{position:fixed;z-index:0;inset:0;overflow:hidden;pointer-events:none;contain:strict;background:transparent}
+.wallpaper i{position:absolute;display:block;width:58vmax;height:58vmax;border-radius:50%;filter:blur(68px);opacity:.55;will-change:transform;transform:translate3d(0,0,0)}
+.wallpaper i:nth-child(1){left:-18%;top:-28%;background:radial-gradient(circle at 40% 40%,rgba(@WPR@,.95),transparent 68%);animation:wp-a 25s ease-in-out infinite alternate}
+.wallpaper i:nth-child(2){right:-20%;bottom:-38%;background:radial-gradient(circle at 45% 45%,rgba(60,170,255,.62),transparent 70%);animation:wp-b 31s ease-in-out infinite alternate}
+.wallpaper i:nth-child(3){left:34%;top:28%;width:42vmax;height:42vmax;background:radial-gradient(circle at 50% 50%,rgba(180,100,255,.42),transparent 70%);animation:wp-c 37s ease-in-out infinite alternate}
+.wallpaper.liquid i{filter:blur(82px);opacity:.68}
+.wallpaper.nebula{background:radial-gradient(ellipse at 50% 110%,rgba(@WPR@,.2),transparent 62%)}
+.wallpaper.nebula i{opacity:.36;filter:blur(95px)}
+.wallpaper.media img,.wallpaper.media video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.82}
+.wallpaper.media:after{content:"";position:absolute;inset:0;background:linear-gradient(135deg,rgba(5,8,18,.22),rgba(5,8,18,.08))}
+.wallpaper.paused i{animation-play-state:paused!important}
+.wallpaper.paused img{visibility:hidden}
+@keyframes wp-a{to{transform:translate3d(22vw,15vh,0) rotate(18deg) scale(1.12)}}
+@keyframes wp-b{to{transform:translate3d(-18vw,-12vh,0) rotate(-14deg) scale(1.08)}}
+@keyframes wp-c{to{transform:translate3d(8vw,-16vh,0) rotate(22deg) scale(.9)}}
+@media(prefers-reduced-motion:reduce){.wallpaper i{animation:none!important}.wallpaper video{display:none}}
+"""
+    color = QColor(UI["wallpaper_color"])
+    wp_css = wp_css.replace("@WPR@", f"{color.red()},{color.green()},{color.blue()}")
+    css = (NT + (NT1 if fx else "") + (NT2 if fx == 2 else "") + wp_css).replace("@BGL@", ",".join(L + ["transparent"]))
     head = (LOGO + "<h1>HARPYE</h1>") if UI["logo"] else ""
     mode = "light" if QColor(UI["bg"]).lightness() > 140 else "dark"
+    script = "<script>function setWallpaperActive(on){const w=document.querySelector('.wallpaper');if(!w)return;w.classList.toggle('paused',!on);const v=w.querySelector('video');if(v){if(on&&!document.hidden){v.play().catch(()=>{});}else{v.pause();}}}document.addEventListener('visibilitychange',()=>setWallpaperActive(!document.hidden));</script>"
     return (f"<title>{tx('Nova aba', 'New tab')}</title><meta name=viewport content='width=device-width'><meta name=color-scheme content={mode}>"
-            "<style>" + sub(css) + "</style>" + ("<div class=au></div>" if fx == 2 else "")
+            "<style>" + sub(css) + "</style>" + wallpaper + ("<div class=au></div>" if fx == 2 else "")
             + "<form action='https://www.google.com/search'>" + head
-            + f"<input name=q placeholder='{'Search Google' if UI['language']=='en' else 'Pesquisar no Google'}' autofocus autocomplete=off></form>")
+            + f"<input name=q placeholder='{'Search Google' if UI['language']=='en' else 'Pesquisar no Google'}' autofocus autocomplete=off></form>" + script)
 
 def apply_ui():
     app = QApplication.instance()
@@ -528,8 +568,28 @@ class Win(QMainWindow):
         super().resizeEvent(event)
         if s.glassy: QTimer.singleShot(0, s.sync_glass_z_order)
 
+    def changeEvent(s, event):
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.WindowStateChange:
+            QTimer.singleShot(0, s.sync_wallpaper)
+
+    def sync_wallpaper(s):
+        active = not s.isMinimized()
+        current = s.tabs.currentWidget() if hasattr(s, "tabs") else None
+        for i in range(s.tabs.count()):
+            view = s.tabs.widget(i)
+            if getattr(view, "_harpye_newtab", False):
+                view.page().runJavaScript("setWallpaperActive(" + ("true" if active and view is current else "false") + ")")
+
+    def refresh_newtabs(s):
+        for i in range(s.tabs.count()):
+            view = s.tabs.widget(i)
+            if getattr(view, "_harpye_newtab", False):
+                view.setHtml(newtab(), QUrl.fromLocalFile(UI["bgimg"] or UI["wallpaper_file"]) if (UI["bgimg"] or UI["wallpaper_file"]) else QUrl())
+        QTimer.singleShot(0, s.sync_wallpaper)
+
     def tab(s, url=None):
-        v = View(s); i = s.tabs.addTab(v, "Nova aba" if UI["language"] == "pt-BR" else "New tab"); s.tabs.setCurrentIndex(i)
+        v = View(s); v._harpye_newtab = url is None; i = s.tabs.addTab(v, "Nova aba" if UI["language"] == "pt-BR" else "New tab"); s.tabs.setCurrentIndex(i)
         v.page().permissionRequested.connect(s.perm)
         def title(t): i = s.tabs.indexOf(v); s.tabs.setTabText(i, t or tx("Nova aba", "New tab")); s.tabs.setTabToolTip(i, t)
         v.titleChanged.connect(title); v.page().fullScreenRequested.connect(s.fs)
@@ -537,15 +597,19 @@ class Win(QMainWindow):
         v.iconChanged.connect(lambda ic: s.tabs.setTabIcon(s.tabs.indexOf(v), ic if not ic.isNull() else ICON))
         v.loadProgress.connect(lambda p: v is s.cur() and s.prog.setValue(0 if p >= 100 else p))
         v.urlChanged.connect(lambda u: v is s.cur() and s.show_url(u))
-        v.loadFinished.connect(lambda ok: s.loaded(v, ok))
+        v.loadFinished.connect(lambda ok: (s.loaded(v, ok), s.sync_wallpaper()))
         if url: v.load(QUrl(url))
         else:
             v.page().setBackgroundColor(QColor(0, 0, 0, 0))
-            v.setHtml(newtab(), QUrl.fromLocalFile(UI["bgimg"]) if UI["bgimg"] else QUrl()); v.setFocus()
+            v.setHtml(newtab(), QUrl.fromLocalFile(UI["bgimg"] or UI["wallpaper_file"]) if (UI["bgimg"] or UI["wallpaper_file"]) else QUrl()); v.setFocus()
         if s.glassy: QTimer.singleShot(0, s.sync_glass_z_order)
+        QTimer.singleShot(0, s.sync_wallpaper)
         return v
 
     def show_url(s, u):
+        current = s.cur()
+        if current and u.toString() not in ("", "about:blank"):
+            current._harpye_newtab = False
         s.bar.setText((u.toString() if u.host().isascii() else u.toString(QUrl.ComponentFormattingOption.FullyEncoded))   # IDN lookalikes show as xn--
                        if u.scheme() in ("http", "https", "file", "chrome") else "")
         s.bar.setProperty("bad", u.scheme() == "http"); s.bar.style().unpolish(s.bar); s.bar.style().polish(s.bar)  # red = unencrypted
@@ -566,6 +630,7 @@ class Win(QMainWindow):
         for k in range(s.tabs.count()):
             w = s.tabs.widget(k); w.away = None if w is v else (w.away or now)
         if v: v.page().setLifecycleState(QWebEnginePage.LifecycleState.Active); s.show_url(v.url()); s.prog.setValue(0)
+        s.sync_wallpaper()
         if s.glassy: QTimer.singleShot(0, s.sync_glass_z_order)
     def sweep(s):
         now, L = time.time(), QWebEnginePage.LifecycleState
@@ -873,6 +938,32 @@ class Settings(GlassDialog):
         x.clicked.connect(lambda: s.set("bgimg", ""))
         an.addRow(tr("Imagem de fundo","Background image"), r)
 
+        wp = section(a, tr("Papel de parede animado","Animated wallpaper"))
+        C(wp, tr("Ativar papel de parede","Enable animated wallpaper"), "wallpaper_enabled", "check")
+        C(wp, tr("Estilo do movimento","Animation style"), "wallpaper_preset", "combo", [
+            (tr("Aurora líquida","Liquid aurora"), "aurora"),
+            (tr("Orbes Liquid Glass","Liquid Glass orbs"), "liquid"),
+            (tr("Nebulosa suave","Soft nebula"), "nebula")
+        ])
+        C(wp, tr("Cor principal","Main color"), "wallpaper_color", "color")
+        media_row = QWidget()
+        media_layout = QHBoxLayout(media_row)
+        media_layout.setContentsMargins(0, 0, 0, 0)
+        media_layout.setSpacing(8)
+        choose_media = QPushButton(tr("Carregar mídia…","Choose media…"))
+        clear_media = QPushButton(tr("Usar preset","Use preset"))
+        media_layout.addWidget(choose_media)
+        media_layout.addWidget(clear_media)
+        media_layout.addStretch(1)
+        choose_media.clicked.connect(lambda: (lambda f: f and s.set("wallpaper_file", f))(
+            QFileDialog.getOpenFileName(s, tr("Papel de parede","Wallpaper"), "", tr("Mídia (*.png *.jpg *.jpeg *.webp *.gif *.mp4 *.webm)","Media (*.png *.jpg *.jpeg *.webp *.gif *.mp4 *.webm)"))[0]))
+        clear_media.clicked.connect(lambda: s.set("wallpaper_file", ""))
+        wp.addRow(tr("Arquivo próprio","Custom file"), media_row)
+        wp_hint = QLabel(tr("GIF e vídeo são reproduzidos em loop e sem som. O movimento pausa ao minimizar o Harpye ou trocar para uma página normal.","GIFs and videos loop silently. Motion pauses when Harpye is minimized or you switch to a normal webpage."))
+        wp_hint.setWordWrap(True)
+        wp_hint.setMinimumWidth(0)
+        wp.addRow(wp_hint)
+
         pr = section(p, tr("Gerenciamento de abas","Tab management"))
         C(pr, tr("Congelar abas inativas após","Freeze inactive tabs after"), "freeze", "spin", 5, 600, " s")
         C(pr, tr("Descartar abas após (0 = nunca)","Discard tabs after (0 = never)"), "discard", "spin", 0, 240, " min")
@@ -978,6 +1069,9 @@ class Settings(GlassDialog):
             UI["theme"] = "custom"
         s.load()
         apply_ui()
+        if k in ("wallpaper_enabled", "wallpaper_preset", "wallpaper_color", "wallpaper_file"):
+            for browser in wins:
+                browser.refresh_newtabs()
         if k == "language" and previous_language != v:
             QTimer.singleShot(0, s.accept)
             QTimer.singleShot(180, win.open_settings)
