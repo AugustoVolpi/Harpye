@@ -302,7 +302,7 @@ class Win(QMainWindow):
         if s.glassy:                                 # layer 2: replace the Qt bars with the floating HTML glass chrome
             s.tb.hide(); s.prog.hide(); s.tabs.tabBar().hide(); s.tabs.cornerWidget(Qt.Corner.TopLeftCorner).hide()
             s.glass_canvas = GlassCanvas(c); s.glass_canvas.setGeometry(c.rect())
-            s.glass_canvas.set_theme(QColor(UI["bg"]).lightness() < 140); s.glass_canvas.lower()
+            s.glass_canvas.set_theme(QColor(UI["bg"]).lightness() < 140); s.glass_canvas.raise_()
             s.glass = Chrome(s); c = s.centralWidget(); s.statusBar().hide()          # no black strip at the bottom
             top = Qt.WidgetAttribute.WA_AlwaysStackOnTop
             s.find.setParent(c); s.find.setFixedWidth(240); s.find.setAttribute(top)
@@ -424,16 +424,18 @@ class Win(QMainWindow):
         elif c == "max": s.showNormal() if s.isMaximized() else s.showMaximized()
         elif c == "x": s.close()
         elif c == "drag": s.windowHandle().startSystemMove()
+        elif c == "panels":                         # paint-only geometry; does not change the WebEngine input region
+            if getattr(s, "glass_canvas", None):
+                panels = [QRect(*map(int, q.split(","))) for q in a.split(";") if q]
+                s.glass_canvas.set_theme(QColor(UI["bg"]).lightness() < 140)
+                s.glass_canvas.set_panels(panels if s.glass.cur_h > 8 else [])
         elif c == "mask":                            # only the glass pills catch clicks; the rest falls through to the page
             r = QRegion()
             for q in a.split(";"):
                 if q: x, y, w, h = map(int, q.split(",")); r = r.united(QRegion(x, y, w, h))
             g = s.glass; g.cur_h = 8 if a.endswith(",8") and ";" not in a else g.H     # bars hidden: overlay shrinks to a hot zone
             g.place(); g.setMask(r); g.sig = None
-            if getattr(s, "glass_canvas", None):
-                panels = [QRect(*map(int, q.split(","))) for q in a.split(";") if q]
-                s.glass_canvas.set_theme(QColor(UI["bg"]).lightness() < 140)
-                s.glass_canvas.set_panels(panels if g.cur_h > 8 else [])
+
 
     def open_dev(s):
         from harpye_dev import open_dev; open_dev(s)        # loaded only when used
