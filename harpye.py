@@ -131,7 +131,7 @@ ACTION_PT = {
 }
 
 def localized_action_text(source):
-    base, sep, shortcut = source.partition("\\t")
+    base, sep, shortcut = source.partition("\t")
     return tx(ACTION_PT.get(base, base), base) + (sep + shortcut if sep else "")
 
 def sub(t):                       # fill @TOKENS@ in the stylesheet / new-tab CSS from the current settings
