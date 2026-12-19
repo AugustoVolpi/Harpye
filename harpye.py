@@ -538,8 +538,11 @@ class Settings(QDialog):
         s.setObjectName("SettingsDialog")
         s.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         s.setWindowTitle(s.tr("Configurações do Harpye", "Harpye Settings"))
-        s.resize(740, 700)
-        s.setMinimumSize(540, 480)
+        screen = s.screen() or QApplication.primaryScreen()
+        available = screen.availableGeometry() if screen else QRect(0, 0, 1280, 800)
+        s.setMinimumSize(min(520, max(360, available.width() - 48)),
+                         min(380, max(320, available.height() - 48)))
+        s.resize(min(740, available.width() - 32), min(700, available.height() - 32))
         settings_qss = sub(sub(QSS) + """
             QDialog#SettingsDialog { background: rgba(12,14,20,72); color: @FG@; }
             QDialog#SettingsDialog QGroupBox { background: rgba(255,255,255,9); border: 1px solid rgba(255,255,255,34); border-radius: 16px; margin-top: 12px; padding: 14px 10px 10px; }
@@ -680,7 +683,7 @@ class Settings(QDialog):
         h.addWidget(x)
         h.addStretch()
         b.clicked.connect(lambda: (lambda f: f and s.set("bgimg", f))(
-            QFileDialog.getOpenFileName(s, tr("Imagem de fundo","Background image"), "", "Imagens (*.png *.jpg *.jpeg *.webp)")[0]))
+            QFileDialog.getOpenFileName(s, tr("Imagem de fundo","Background image"), "", tr("Imagens (*.png *.jpg *.jpeg *.webp)","Images (*.png *.jpg *.jpeg *.webp)"))[0]))
         x.clicked.connect(lambda: s.set("bgimg", ""))
         an.addRow(tr("Imagem de fundo","Background image"), r)
 
