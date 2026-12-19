@@ -27,7 +27,7 @@ os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = " ".join([
     + (["--enable-gpu-rasterization"] + (["--ignore-gpu-blocklist"] if GPUF else []) if GPU else ["--disable-gpu"]))
 
 from PyQt6.QtCore import Qt, QUrl, QTimer, QByteArray, QPropertyAnimation, QSize, QRect
-from PyQt6.QtGui import QAction, QIcon, QPixmap, QPainter, QKeySequence, QShortcut, QDesktopServices, QColor, QFont, QCursor, QRegion
+from PyQt6.QtGui import QAction, QIcon, QPixmap, QPainter, QKeySequence, QShortcut, QDesktopServices, QColor, QFont, QFontDatabase, QCursor, QRegion
 from PyQt6.QtSvg import QSvgRenderer
 from PyQt6.QtWidgets import (QApplication, QMainWindow, QToolBar, QLineEdit, QTabWidget, QToolButton, QMenu, QLabel,
                              QMessageBox, QDialog, QVBoxLayout, QListWidget, QListWidgetItem, QProgressBar, QWidget, QSizeGrip, QFormLayout, QComboBox,
@@ -157,7 +157,16 @@ def newtab():
             + f"<input name=q placeholder='{'Search Google' if UI['language']=='en' else 'Pesquisar no Google'}' autofocus autocomplete=off></form>")
 
 def apply_ui():
-    app = QApplication.instance(); app.setFont(QFont(UI["font"], UI["fsize"])); app.setStyleSheet(sub(QSS))
+    app = QApplication.instance()
+    # Reject stale/nonexistent font families from cfg.json (e.g. the generic "System" alias).
+    available_fonts = {name.casefold() for name in QFontDatabase().families()}
+    requested_font = UI.get("font", "Segoe UI")
+    if requested_font.casefold() not in available_fonts:
+        requested_font = "Segoe UI" if "segoe ui" in available_fonts else app.font().family()
+        UI["font"] = requested_font
+        print(f"[Harpye] Requested font was unavailable; using {requested_font!r}.", file=sys.stderr)
+    app.setFont(QFont(requested_font, UI["fsize"]))
+    app.setStyleSheet(sub(QSS))
     for w in wins:
         if getattr(w, "glassy", False):
             acrylic(w)
