@@ -448,9 +448,18 @@ class Chrome(QWebEngineView):
         s.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground); s.setStyleSheet("background:transparent")
         s.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)
         s._prof = QWebEngineProfile(s); s.setPage(Page(s._prof, win, s)); s.page().setBackgroundColor(QColor(Qt.GlobalColor.transparent))
+        # The 150 ms UI timer must not call S()/B() before the HTML script has finished loading.
+        s._html_ready = False
+        s.loadFinished.connect(s._html_loaded)
         s.setHtml(HTML); s.show(); s.raise_()
         s.prev, s.mar = None, None; s._last_snap = 0.0
         s.timer = QTimer(s); s.timer.timeout.connect(s.tick); s.timer.start(150)
+
+    def _html_loaded(s, ok):
+        s._html_ready = bool(ok)
+        s.last = ""                                  # force first state sync after JS functions exist
+        if not ok:
+            print("[Harpye Glass] ERROR Chrome overlay HTML failed to load; JS state sync paused.", file=sys.stderr)
 
     def place(s):                                  # runs only when the window size / overlay height changes
         w, c = s.win, s.win.centralWidget()
@@ -474,7 +483,7 @@ class Chrome(QWebEngineView):
         if m != s.mar: s.mar = m; c.layout().setContentsMargins(0, m, 0, 0)       # pinned bars push the page down
         n = 500 if s.cur_h <= 10 else 220                                          # idle polling while the bars are hidden
         if s.timer.interval() != n: s.timer.setInterval(n)
-        if not v or not s.isVisible() or w.isMinimized(): return
+        if not v or not s.isVisible() or w.isMinimized() or not s._html_ready: return
         st = {"tabs": [{"t": w.tabs.tabText(i), "i": s.png(w.tabs.tabIcon(i))} for i in range(w.tabs.count())],
               "cur": w.tabs.currentIndex(), "url": w.bar.text(), "p": w.prog.value(), "bad": bool(w.bar.property("bad")), "alpha": w.glass_alpha(), "lang": w.glass_language(),
               "b": v.history().canGoBack(), "f": v.history().canGoForward(), "auto": w.glass_auto(), "refr": w.glass_refract()}
@@ -487,6 +496,7 @@ class Chrome(QWebEngineView):
             s.sig = sig; s._last_snap = time.monotonic(); s.snap(v)
 
     def snap(s, v):                                            # page strip under the bars -> overlay backdrop
+        if not s._html_ready: return
         pm = v.grab(QRect(0, 0, v.width(), s.H))
         if pm.isNull(): return
         small = pm.scaledToWidth(max(320, v.width() // 3), Qt.TransformationMode.SmoothTransformation)      # it ends up blurred anyway
