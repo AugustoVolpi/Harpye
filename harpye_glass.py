@@ -3,12 +3,13 @@
 """Harpye - Liquid Glass chrome: transparent HTML/CSS overlay (tabs + address bar) floating over the page.
 A web view cannot blur ANOTHER web view, so the strip of page under the bars is snapshotted (Qt grab) and
 fed to the overlay as its backdrop; backdrop-filter + SVG displacement then refract/blur that snapshot."""
-import json, time
+import json, time, sys
 from urllib.parse import parse_qs
-from PyQt6.QtCore import Qt, QTimer, QRect, QBuffer, QByteArray, QIODevice, QUrl
-from PyQt6.QtGui import QColor
+from PyQt6.QtCore import Qt, QTimer, QRect, QRectF, QPointF, QBuffer, QByteArray, QIODevice, QUrl
+from PyQt6.QtGui import QColor, QPainter, QPen, QBrush, QLinearGradient, QRadialGradient, QPainterPath
 from PyQt6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile
 from PyQt6.QtWebEngineWidgets import QWebEngineView
+from PyQt6.QtWidgets import QWidget
 
 HTML = r"""<!doctype html><meta charset=utf-8><style>
 :root{
@@ -41,35 +42,15 @@ body.hid #hot{pointer-events:auto}
 #hot::after{content:"";position:absolute;left:50%;top:2px;width:56px;height:3px;margin-left:-28px;border-radius:3px;background:rgba(255,255,255,.6);box-shadow:0 0 6px rgba(0,0,0,.5);opacity:0;transition:opacity .4s}
 body.hid #hot::after{opacity:1}
 
-/* Superfície principal: a cor do vidro é quase imperceptível.
-   O blur/saturate deixa o conteúdo de trás continuar vivo. */
+/* O QPainter do GlassCanvas desenha base, reflexos e bordas.
+   Aqui o HTML só faz blur/saturação do snapshot da página, sem placa opaca. */
 .g{position:relative;isolation:isolate;overflow:hidden;border-radius:var(--radius);
-  background:var(--glass-tint);
-  -webkit-backdrop-filter:blur(var(--glass-blur)) saturate(var(--glass-saturate)) brightness(1.1);
-  backdrop-filter:blur(var(--glass-blur)) saturate(var(--glass-saturate)) brightness(1.1);
-  box-shadow:0 16px 42px rgba(0,0,0,.22),0 3px 10px rgba(0,0,0,.12),
-             inset 0 1px 1px rgba(255,255,255,.4),inset 0 -1px 2px rgba(0,0,0,.2);
-  transform:translateZ(0);
-  transition:box-shadow .35s ease,background-color .35s ease,backdrop-filter .35s ease}
-.g::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:var(--spec-width);
-  pointer-events:none;z-index:3;
-  background:linear-gradient(135deg,
-    rgba(255,255,255,.6) 0%,
-    rgba(255,255,255,.22) 13%,
-    rgba(255,255,255,.035) 46%,
-    rgba(255,255,255,.07) 72%,
-    rgba(255,255,255,.2) 100%);
-  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
-  -webkit-mask-composite:xor;mask-composite:exclude}
-.g::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:1;
-  opacity:.72;transition:opacity .35s;
-  background:radial-gradient(ellipse 95% 65% at 18% 0%,
-    rgba(255,255,255,.13),transparent 68%),
-    radial-gradient(var(--glow-size) circle at var(--mx,50%) var(--my,0),
-    rgba(255,255,255,var(--glow-opacity)),transparent 68%)}
-.g:hover{box-shadow:0 20px 48px rgba(0,0,0,.26),0 4px 12px rgba(0,0,0,.14),
-  inset 0 1px 1px rgba(255,255,255,.44),inset 0 -1px 2px rgba(0,0,0,.2)}
-.g:hover::after{opacity:1}
+  background:transparent;
+  -webkit-backdrop-filter:blur(24px) saturate(180%) brightness(1.1);
+  backdrop-filter:blur(24px) saturate(180%) brightness(1.1);
+  box-shadow:none;transform:translateZ(0);
+  transition:filter .35s ease}
+.g::before,.g::after{display:none!important;content:none!important}
 .g{animation:glass-arrive .72s cubic-bezier(.2,.8,.2,1) both}
 #r1{animation-delay:.02s}#r2{animation-delay:.09s}
 @keyframes glass-arrive{from{opacity:0;transform:translateY(-10px) scale(.985);filter:blur(8px)}to{opacity:1;transform:translateY(0) scale(1);filter:blur(0)}}
@@ -84,7 +65,7 @@ body.hid #hot::after{opacity:1}
 .tab img{width:16px;height:16px;border-radius:4px;flex:none}.tab span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
 .tab i{font-style:normal;width:18px;height:18px;line-height:18px;text-align:center;border-radius:9px;opacity:0;font-size:11px}.tab:hover i,.tab.on i{opacity:.8}.tab i:hover{background:rgba(255,255,255,.22);opacity:1}
 .pop{animation:pop .55s var(--spring)}@keyframes pop{from{transform:scale(.5);opacity:0}}
-#lens{position:absolute;z-index:1;top:6px;height:32px;border-radius:16px;background:rgba(255,255,255,.08);-webkit-backdrop-filter:blur(18px) saturate(180%) brightness(1.1);backdrop-filter:blur(18px) saturate(180%) brightness(1.1);box-shadow:inset 0 1px 1px rgba(255,255,255,.4),inset 0 -1px 2px rgba(0,0,0,.16),0 2px 8px rgba(0,0,0,.12);transition:left .55s var(--spring),width .55s var(--spring)}
+#lens{position:absolute;z-index:1;top:6px;height:32px;border-radius:16px;background:rgba(255,255,255,.055);-webkit-backdrop-filter:blur(18px) saturate(180%) brightness(1.1);backdrop-filter:blur(18px) saturate(180%) brightness(1.1);box-shadow:inset 0 1px 1px rgba(255,255,255,.25),0 2px 8px rgba(0,0,0,.08);transition:left .55s var(--spring),width .55s var(--spring)}
 .row{display:flex;align-items:center;gap:2px;padding:0 6px}
 .b{position:relative;z-index:2;width:34px;height:34px;border-radius:17px;display:grid;place-items:center;font-size:18px;text-shadow:0 1px 2px rgba(0,0,0,.55);transition:transform .35s var(--spring),background .2s}
 .b:hover{background:rgba(255,255,255,.16);transform:scale(1.12)}.b:active{transform:scale(.88)}.b.off{opacity:.35;pointer-events:none}
@@ -141,6 +122,131 @@ function S(st){document.documentElement.style.setProperty('--glass-alpha',String
 function B(u,l){$('#bd').style.backgroundImage=`url(${u})`;document.body.classList.toggle('bright',l>150)}
 requestAnimationFrame(fit);
 </script>"""
+
+
+class GlassCanvas(QWidget):
+    """Painter layer behind the HTML controls: crisp text stays in the WebEngine layer."""
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._panels = []
+        self._dark = True
+        self._phase = 0.0
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        self.setStyleSheet("background:transparent;border:0")
+        self._shine = QTimer(self)
+        self._shine.timeout.connect(self._advance)
+        self._shine.start(42)
+
+    def set_theme(self, dark=True):
+        dark = bool(dark)
+        if dark != self._dark:
+            self._dark = dark
+            self.update()
+
+    def set_panels(self, rects):
+        self._panels = [QRectF(r) for r in rects if r.width() > 0 and r.height() > 0]
+        self.update()
+
+    def _advance(self):
+        self._phase = (self._phase + 0.006) % 1.0
+        if self._panels:
+            self.update()
+
+    @staticmethod
+    def _rounded(rect):
+        path = QPainterPath()
+        radius = min(24.0, rect.height() / 2, rect.width() / 2)
+        path.addRoundedRect(rect, radius, radius)
+        return path
+
+    def paintEvent(self, event):
+        if not self._panels:
+            return
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
+        for rect in self._panels:
+            path = self._rounded(rect)
+            p.save()
+            p.setClipPath(path)
+            p.fillPath(path, QColor(255, 255, 255, 18 if self._dark else 55))
+
+            top = QLinearGradient(rect.topLeft(), rect.bottomRight())
+            top.setColorAt(0.0, QColor(255, 255, 255, 28 if self._dark else 34))
+            top.setColorAt(0.34, QColor(255, 255, 255, 7))
+            top.setColorAt(0.72, QColor(255, 255, 255, 0))
+            top.setColorAt(1.0, QColor(255, 255, 255, 10))
+            p.fillPath(path, QBrush(top))
+
+            x = rect.left() + rect.width() * (0.16 + 0.68 * self._phase)
+            glow = QRadialGradient(QPointF(x, rect.top() + 1), max(60.0, rect.width() * .58))
+            glow.setColorAt(0.0, QColor(255, 255, 255, 20))
+            glow.setColorAt(0.48, QColor(255, 255, 255, 7))
+            glow.setColorAt(1.0, QColor(255, 255, 255, 0))
+            p.fillPath(path, QBrush(glow))
+
+            lower = QLinearGradient(rect.topLeft(), rect.bottomLeft())
+            lower.setColorAt(0.0, QColor(0, 0, 0, 0))
+            lower.setColorAt(0.72, QColor(0, 0, 0, 0))
+            lower.setColorAt(1.0, QColor(0, 0, 0, 24))
+            p.fillPath(path, QBrush(lower))
+
+            edge = QLinearGradient(rect.topLeft(), rect.bottomRight())
+            edge.setColorAt(0.0, QColor(255, 255, 255, 154))
+            edge.setColorAt(0.16, QColor(255, 255, 255, 68))
+            edge.setColorAt(0.48, QColor(255, 255, 255, 12))
+            edge.setColorAt(0.78, QColor(255, 255, 255, 24))
+            edge.setColorAt(1.0, QColor(255, 255, 255, 76))
+            pen = QPen(QBrush(edge), 1.0)
+            pen.setCosmetic(True)
+            p.setPen(pen)
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawPath(path)
+            p.setPen(QPen(QColor(0, 0, 0, 24), 1.0))
+            p.drawPath(path.translated(0, 1))
+            p.restore()
+        p.end()
+
+
+def apply_windows_backdrop(hwnd, dark=True):
+    """Apply Windows Acrylic behind the top-level window; fall back to DWM Mica."""
+    if sys.platform != "win32" or not hwnd:
+        return False
+    import ctypes
+    from ctypes import wintypes
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    dwmapi = ctypes.WinDLL("dwmapi", use_last_error=True)
+
+    class ACCENT_POLICY(ctypes.Structure):
+        _fields_ = [("AccentState", ctypes.c_int), ("AccentFlags", ctypes.c_int),
+                    ("GradientColor", ctypes.c_uint), ("AnimationId", ctypes.c_int)]
+
+    class WINDOWCOMPOSITIONATTRIBDATA(ctypes.Structure):
+        _fields_ = [("Attribute", ctypes.c_int), ("Data", ctypes.c_void_p),
+                    ("SizeOfData", ctypes.c_size_t)]
+    try:
+        policy = ACCENT_POLICY(4, 2, 0x14181818 if dark else 0x14F4F4F4, 0)
+        data = WINDOWCOMPOSITIONATTRIBDATA(19, ctypes.cast(ctypes.pointer(policy), ctypes.c_void_p),
+                                           ctypes.sizeof(policy))
+        fn = user32.SetWindowCompositionAttribute
+        fn.argtypes = [wintypes.HWND, ctypes.POINTER(WINDOWCOMPOSITIONATTRIBDATA)]
+        fn.restype = wintypes.BOOL
+        if fn(wintypes.HWND(hwnd), ctypes.byref(data)):
+            return True
+    except Exception:
+        pass
+    try:
+        dark_value, backdrop = ctypes.c_int(1 if dark else 0), ctypes.c_int(2)
+        dwmapi.DwmSetWindowAttribute(wintypes.HWND(hwnd), 20,
+                                     ctypes.byref(dark_value), ctypes.sizeof(dark_value))
+        hr = dwmapi.DwmSetWindowAttribute(wintypes.HWND(hwnd), 38,
+                                          ctypes.byref(backdrop), ctypes.sizeof(backdrop))
+        margins = (ctypes.c_int * 4)(-1, -1, -1, -1)
+        dwmapi.DwmExtendFrameIntoClientArea(wintypes.HWND(hwnd), margins)
+        return hr == 0
+    except Exception:
+        return False
 
 
 class Page(QWebEnginePage):
