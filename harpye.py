@@ -1,0 +1,562 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Augusto Volpi
+"""Harpye - a lean, privacy-focused web browser built on QtWebEngine.
+
+Usage: python harpye.py [--bench]
+"""
+__version__ = "1.3.0"
+__author__ = "Augusto Volpi"
+import os, sys, re, json, time, shutil, sqlite3
+from pathlib import Path
+from urllib.parse import quote_plus
+
+T0, BENCH = time.perf_counter(), "--bench" in sys.argv
+HOME = Path.home() / ".harpye"
+HOME.mkdir(mode=0o700, exist_ok=True)
+DL = Path.home() / "Downloads"
+# Chromium flags: no background services, no sync/telemetry, WebRTC can't leak local IPs.
+try: _u = json.loads((HOME / "cfg.json").read_text()).get("ui", {}); GPU, GPUF = _u.get("gpu", True) is True, _u.get("gpu_force", False) is True
+except Exception: GPU, GPUF = True, False
+for _k in ("QTWEBENGINE_DISABLE_SANDBOX", "QTWEBENGINE_REMOTE_DEBUGGING"): os.environ.pop(_k, None)   # never inherit a weakened sandbox
+os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = " ".join([
+    "--disable-background-networking", "--disable-sync",
+    "--disable-breakpad", "--disable-component-update", "--disable-domain-reliability", "--no-pings",
+    "--disable-features=Translate,MediaRouter,OptimizationHints,CalculateNativeWinOcclusion",
+    "--force-webrtc-ip-handling-policy=default_public_interface_only"]
+    + (["--enable-gpu-rasterization"] + (["--ignore-gpu-blocklist"] if GPUF else []) if GPU else ["--disable-gpu"]))
+
+from PyQt6.QtCore import Qt, QUrl, QTimer, QByteArray, QPropertyAnimation, QSize
+from PyQt6.QtGui import QAction, QIcon, QPixmap, QPainter, QKeySequence, QShortcut, QDesktopServices, QColor, QFont, QCursor, QRegion
+from PyQt6.QtSvg import QSvgRenderer
+from PyQt6.QtWidgets import (QApplication, QMainWindow, QToolBar, QLineEdit, QTabWidget, QToolButton, QMenu, QLabel,
+                             QMessageBox, QDialog, QVBoxLayout, QListWidget, QListWidgetItem, QProgressBar, QWidget, QSizeGrip, QFormLayout, QComboBox,
+                             QCheckBox, QSlider, QSpinBox, QFontComboBox, QPushButton, QColorDialog, QFileDialog,
+                             QHBoxLayout, QGraphicsOpacityEffect)
+from PyQt6.QtWebEngineCore import (QWebEngineProfile, QWebEnginePage, QWebEngineSettings,
+                                   QWebEngineUrlRequestInterceptor, QWebEngineUrlRequestInfo)
+from PyQt6.QtWebEngineWidgets import QWebEngineView
+from harpye_glass import Chrome
+
+LOGO = ('<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" fill="#8b7bff">'
+        '<path d="M31 54 8 12l17 9 6 16z"/><path d="M33 54 56 12l-17 9-6 16z"/>'
+        '<path d="M28 50 14 26l11 6z" opacity=".45"/><path d="M36 50 50 26l-11 6z" opacity=".45"/>'
+        '<circle cx="32" cy="17" r="4"/></svg>')
+NT = """html{height:100%;background:@BGL@;color:@FG@;font:16px "@FONT@",system-ui,sans-serif}body{margin:0;height:100%;display:grid;place-items:center}
+form{width:min(580px,88vw);text-align:center}svg{width:76px}h1{font-weight:300;letter-spacing:.4em;margin:.3em 0 1em;text-indent:.4em}
+input{width:100%;box-sizing:border-box;padding:15px 24px;border-radius:30px;color:inherit;font:inherit;outline:0;background:rgba(@W@,.07);border:1px solid rgba(@W@,.16)}input:focus{border-color:@A@}"""
+NT1 = """form{animation:up .7s cubic-bezier(.2,.8,.2,1) both}svg{filter:drop-shadow(0 6px 22px rgba(@AR@,.5))}
+input{backdrop-filter:blur(18px);box-shadow:inset 0 1px 0 rgba(@W@,.12),0 14px 40px rgba(0,0,0,.3);transition:border-color .25s,box-shadow .25s,background .25s}
+input:focus{background:rgba(@W@,.1);box-shadow:inset 0 1px 0 rgba(@W@,.16),0 0 0 4px rgba(@AR@,.22),0 14px 40px rgba(0,0,0,.3)}
+@keyframes up{from{opacity:0;transform:translateY(14px)}}@media(prefers-reduced-motion:reduce){*{animation:none!important}}"""
+NT2 = """.au{position:fixed;inset:-25%;z-index:-1;filter:blur(70px);background:radial-gradient(40% 40% at 30% 40%,rgba(@AR@,.45),transparent),radial-gradient(35% 35% at 70% 60%,rgba(120,200,255,.25),transparent);animation:dr 16s ease-in-out infinite alternate}@keyframes dr{to{transform:translate(5%,4%) rotate(8deg) scale(1.12)}}"""
+QSS = """QMainWindow,QDialog,QStatusBar,QTabBar,QTabWidget::pane{background:@BG@;color:@FG@;border:0}
+QLabel,QCheckBox{color:@FG@}
+QToolBar{background:qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 rgba(@W@,@G1@),stop:1 rgba(@W@,@G2@));border:0;border-bottom:1px solid rgba(@W@,@GH@);padding:@PAD@px 8px;spacing:6px}
+QToolBar QToolButton{min-width:34px;max-width:34px;min-height:30px;font-size:17px}
+QLineEdit,QComboBox,QSpinBox{background:rgba(@W@,@G@);border:1px solid rgba(@W@,@GH@);border-radius:@R@px;padding:6px 12px;color:@FG@;selection-background-color:@A@}
+QLineEdit:focus{background:rgba(@W@,@GH@);border:1px solid @A@}QLineEdit[bad="true"]{border:1px solid #e5484d}
+QComboBox QAbstractItemView{background:@BG@;color:@FG@;selection-background-color:@A@;border:1px solid rgba(@W@,@GH@)}
+QPushButton{background:rgba(@W@,@G@);border:1px solid rgba(@W@,@GH@);border-radius:@R2@px;padding:6px 14px;color:@FG@}QPushButton:hover{background:rgba(@W@,@GH@)}
+QToolButton{border:0;border-radius:@R2@px;padding:2px 8px;color:@FG@;font-size:16px}QToolButton:hover{background:rgba(@W@,@GH@)}QToolButton::menu-indicator{image:none;width:0}
+QTabBar::tab{background:rgba(@W@,@G@);border:1px solid rgba(@W@,@GH@);color:@FG@;border-radius:@R2@px;padding:6px 14px;margin:@PAD@px 3px;min-width:90px;max-width:200px}
+QTabBar::tab:hover{background:rgba(@W@,@GH@)}
+QTabBar::tab:selected{background:qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 rgba(@AR@,100),stop:1 rgba(@AR@,40));border:1px solid rgba(@AR@,150)}
+QProgressBar{border:0;background:transparent;min-height:2px;max-height:2px}QProgressBar::chunk{background:@A@}
+QMenu{background:@BG@;color:@FG@;border:1px solid rgba(@W@,@GH@);border-radius:@R2@px;padding:6px}QMenu::item{padding:7px 22px;border-radius:@R2@px}QMenu::item:selected{background:rgba(@AR@,90)}
+QListWidget{background:@BG@;color:@FG@;border:0}
+QSlider::groove:horizontal{height:4px;background:rgba(@W@,50);border-radius:2px}QSlider::sub-page:horizontal{background:@A@;border-radius:2px}QSlider::handle:horizontal{background:@A@;width:14px;margin:-6px 0;border-radius:7px}
+QCheckBox::indicator{width:16px;height:16px;border-radius:5px;border:1px solid rgba(@W@,120);background:rgba(@W@,@G@)}QCheckBox::indicator:checked{background:@A@;border-color:@A@}"""
+# Built-in tracker/ad blocklist; add more domains (one per line) to ~/.harpye/blocklist.txt
+BLOCK = set("""doubleclick.net googlesyndication.com googleadservices.com google-analytics.com googletagmanager.com
+googletagservices.com adservice.google.com connect.facebook.net scorecardresearch.com quantserve.com adnxs.com criteo.com
+taboola.com outbrain.com hotjar.com mixpanel.com segment.io amplitude.com fullstory.com mouseflow.com rubiconproject.com
+pubmatic.com openx.net adsrvr.org bat.bing.com ads.twitter.com analytics.tiktok.com ads.linkedin.com""".split())
+if (HOME / "blocklist.txt").exists():
+    BLOCK |= set((HOME / "blocklist.txt").read_text().split())
+DLS = []
+UP, wins = set(), []          # hosts we upgraded to HTTPS; open windows
+
+cfg = {"exit": ["cache"], "session": [], "pending": []}
+try: cfg.update(json.loads((HOME / "cfg.json").read_text()))
+except Exception: pass
+def save(): (HOME / "cfg.json").write_text(json.dumps(cfg))
+
+THEMES = {"dark": ("#0f1115", "#e7e9ee"), "amoled": ("#000000", "#ffffff"), "light": ("#f4f5f8", "#1a1c22")}
+PRESETS = {"lite": dict(glass=16, radius=14, fade=False, mica=False, newtab=0, compact=False),
+           "balanced": dict(glass=18, radius=16, fade=True, mica=False, newtab=1, compact=False),
+           "max": dict(glass=30, radius=20, fade=True, mica=True, newtab=2, compact=False)}
+UI = dict(preset="lite", theme="dark", accent="#8b7bff", bg="#0f1115", fg="#e7e9ee", font="Segoe UI", fsize=10, logo=True,
+          bgimg="", freeze=30, discard=5, cache=256, gpu=True, block=True, nocookie3=True, liquid=False, liquid_live=False, liquid_auto=True, liquid_refract=False, liquid_acrylic=False, savehist=True, gpu_force=False, **PRESETS["lite"])
+UI0 = dict(UI)
+UI.update({k: v for k, v in (cfg.get("ui") if isinstance(cfg.get("ui"), dict) else {}).items() if k in UI0})
+
+def _sane():                       # cfg.json is untrusted input: validate everything that reaches CSS / HTML / paths
+    for k in ("accent", "bg", "fg"):
+        if not (isinstance(UI[k], str) and re.fullmatch(r"#[0-9a-fA-F]{6}", UI[k])): UI[k] = UI0[k]
+    if not (isinstance(UI["font"], str) and re.fullmatch(r"[\w .\-]{1,40}", UI["font"])): UI["font"] = UI0["font"]
+    for k, lo, hi in (("glass", 0, 60), ("radius", 2, 24), ("fsize", 8, 20), ("freeze", 5, 600), ("discard", 0, 240), ("cache", 0, 4096), ("newtab", 0, 2)):
+        if not (type(UI[k]) is int and lo <= UI[k] <= hi): UI[k] = UI0[k]
+    for k in UI0:
+        if isinstance(UI0[k], bool) and not isinstance(UI[k], bool): UI[k] = UI0[k]
+    if UI["preset"] not in ("lite", "balanced", "max", "custom"): UI["preset"] = "lite"
+    if UI["theme"] not in ("dark", "amoled", "light", "custom"): UI["theme"] = "dark"
+    p = UI["bgimg"]
+    if p and not (isinstance(p, str) and p.lower().endswith((".png", ".jpg", ".jpeg", ".webp")) and "'" not in p and os.path.isfile(p)): UI["bgimg"] = ""
+_sane()
+
+def sub(t):                       # fill @TOKENS@ in the stylesheet / new-tab CSS from the current settings
+    c, a, g = QColor(UI["bg"]), QColor(UI["accent"]), UI["glass"]
+    d = {"@BG@": UI["bg"], "@FG@": UI["fg"], "@A@": UI["accent"], "@AR@": f"{a.red()},{a.green()},{a.blue()}",
+         "@W@": "0,0,0" if c.lightness() > 140 else "255,255,255", "@FONT@": UI["font"], "@G@": g, "@G1@": g + 6,
+         "@G2@": max(2, g - 8), "@GH@": g + 10, "@R@": UI["radius"], "@R2@": max(3, UI["radius"] - 4),
+         "@PAD@": 3 if UI["compact"] else 6}
+    for k, v in d.items(): t = t.replace(k, str(v))
+    return t
+
+def newtab():
+    fx, L = UI["newtab"], []
+    if UI["bgimg"]: L.append(f"url('{QUrl.fromLocalFile(UI['bgimg']).toString()}') center/cover fixed")
+    if fx == 1: L.append("radial-gradient(640px 420px at 50% 40%,rgba(@AR@,.24),transparent 70%)")
+    css = (NT + (NT1 if fx else "") + (NT2 if fx == 2 else "")).replace("@BGL@", ",".join(L + ["@BG@"]))
+    head = (LOGO + "<h1>HARPYE</h1>") if UI["logo"] else ""
+    mode = "light" if QColor(UI["bg"]).lightness() > 140 else "dark"
+    return (f"<title>New tab</title><meta name=viewport content='width=device-width'><meta name=color-scheme content={mode}>"
+            "<style>" + sub(css) + "</style>" + ("<div class=au></div>" if fx == 2 else "")
+            + "<form action='https://www.google.com/search'>" + head
+            + "<input name=q placeholder='Search Google' autofocus autocomplete=off></form>")
+
+def apply_ui():
+    app = QApplication.instance(); app.setFont(QFont(UI["font"], UI["fsize"])); app.setStyleSheet(sub(QSS))
+    for w in wins: mica(w, UI["mica"])
+    cfg["ui"] = UI
+
+DB = sqlite3.connect(HOME / "harpye.db")
+DB.execute("CREATE TABLE IF NOT EXISTS history(url TEXT, title TEXT, ts REAL)")
+DB.execute("CREATE TABLE IF NOT EXISTS bookmarks(url TEXT UNIQUE, title TEXT, ts REAL)")
+
+def apply_pending():          # runs at launch and after exit: wipes data the user chose to clear on close
+    for k in cfg["pending"]:
+        if k == "cookies": shutil.rmtree(HOME / "data", ignore_errors=True)
+        elif k == "cache": shutil.rmtree(HOME / "cache", ignore_errors=True)
+        elif k == "history": DB.execute("DELETE FROM history"); DB.commit()
+    cfg["pending"] = []; save()
+
+def local(h): return h == "localhost" or h.endswith(".local") or re.fullmatch(r"[\d.]+", h) is not None
+def blocked(h):
+    p = h.split("."); return any(".".join(p[i:]) in BLOCK for i in range(len(p) - 1))
+def to_url(t):
+    t = t.strip()
+    if re.match(r"(?i)(https?|file)://", t): return QUrl(t)
+    if t.lower() in ("chrome://gpu", "chrome://version"): return QUrl(t)       # no other chrome:// pages
+    if " " not in t and re.fullmatch(r"(localhost|[\d.]+)(:\d+)?(/.*)?", t): return QUrl("http://" + t)
+    if " " not in t and "." in t.split("/")[0]: return QUrl("https://" + t)       # HTTPS-first
+    return QUrl("https://www.google.com/search?q=" + quote_plus(t))              # Google by default
+
+class Shield(QWebEngineUrlRequestInterceptor):
+    def interceptRequest(self, i):
+        u = i.requestUrl(); h = u.host()
+        if h.endswith(".googlevideo.com"): return          # never touch video segments
+        if UI["block"] and blocked(h) and i.firstPartyUrl().host() != h: return i.block(True)
+        if u.scheme() == "http" and not local(h) and h not in OKHTTP \
+                and i.resourceType() == QWebEngineUrlRequestInfo.ResourceType.ResourceTypeMainFrame:
+            UP.add(h); u.setScheme("https"); return i.redirect(u)
+        i.setHttpHeader(b"Sec-GPC", b"1"); i.setHttpHeader(b"DNT", b"1")
+OKHTTP = set()
+
+def make_profile(private, parent):
+    p = QWebEngineProfile(parent) if private else QWebEngineProfile("harpye", parent)   # no-name = in-memory
+    if not private:
+        p.setPersistentStoragePath(str(HOME / "data")); p.setCachePath(str(HOME / "cache"))
+        p.setPersistentCookiesPolicy(QWebEngineProfile.PersistentCookiesPolicy.AllowPersistentCookies)
+        p.setHttpCacheMaximumSize(UI["cache"] << 20)
+    p._shield = Shield(p); p.setUrlRequestInterceptor(p._shield)
+    p.cookieStore().setCookieFilter(lambda r: not (UI["nocookie3"] and r.thirdParty))                       # no third-party cookies
+    s, A = p.settings(), QWebEngineSettings.WebAttribute
+    s.setAttribute(A.PluginsEnabled, False); s.setAttribute(A.ScrollAnimatorEnabled, False)
+    s.setAttribute(A.WebRTCPublicInterfacesOnly, True); s.setAttribute(A.FullScreenSupportEnabled, True)
+    if private: s.setAttribute(A.WebGLEnabled, False)                                 # fingerprint surface
+    p.setSpellCheckEnabled(False)
+    return p
+
+def mica(w, on=False):           # Windows 11: optional Mica title bar + dark/light frame (ignored elsewhere)
+    if sys.platform != "win32" or getattr(w, "glassy", False): return
+    try:
+        import ctypes; h, d = int(w.winId()), ctypes.windll.dwmapi.DwmSetWindowAttribute
+        for a, v in ((20, int(QColor(UI["bg"]).lightness() < 140)), (38, 2 if on else 1)): d(h, a, ctypes.byref(ctypes.c_int(v)), 4)
+    except Exception: pass
+
+def acrylic(w):                  # layer 1: OS blur-behind for the frameless translucent window (Windows 11 22H2+)
+    if sys.platform != "win32": return
+    try:
+        import ctypes; h, dm = int(w.winId()), ctypes.windll.dwmapi
+        dm.DwmSetWindowAttribute(h, 20, ctypes.byref(ctypes.c_int(1)), 4)          # dark frame
+        dm.DwmSetWindowAttribute(h, 38, ctypes.byref(ctypes.c_int(3)), 4)          # system backdrop = acrylic
+        dm.DwmExtendFrameIntoClientArea(h, (ctypes.c_int * 4)(-1, -1, -1, -1))
+    except Exception: pass
+
+SENS = re.compile(r"[?&#;](access_token|id_token|token|code|key|apikey|api_key|secret|password|passwd|pwd|session|sid|auth|sig|signature|otp|reset)=", re.I)
+def sensitive(u): return bool(SENS.search(u))          # such URLs are never saved to history / session
+DANGER = (".exe", ".msi", ".bat", ".cmd", ".com", ".scr", ".pif", ".ps1", ".psm1", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".wsh", ".hta", ".lnk",
+          ".jar", ".reg", ".dll", ".sys", ".cpl", ".msc", ".appx", ".msix", ".iso", ".img", ".vhd", ".chm", ".scf", ".url", ".docm", ".xlsm",
+          ".pptm", ".apk", ".dmg", ".pkg", ".sh", ".py")
+def motw(path, src):               # Windows "Mark of the Web": SmartScreen / Office Protected View treat the file as downloaded
+    if sys.platform == "win32":
+        try:
+            with open(path + ":Zone.Identifier", "w") as f: f.write(f"[ZoneTransfer]\r\nZoneId=3\r\nHostUrl={src}\r\n")
+        except OSError: pass
+def engine_text():
+    try:
+        import datetime
+        from PyQt6.QtWebEngineCore import qWebEngineChromiumVersion
+        v = qWebEngineChromiumVersion(); d = datetime.date(2022, 3, 29) + datetime.timedelta(days=31.4 * (int(v.split(".")[0]) - 100))
+        return (f"Motor: Chromium {v} (lançado por volta de {d:%m/%Y}). Um navegador só é seguro com o motor atualizado: "
+                "refaça o build com o PyQt6-WebEngine mais novo a cada 1-2 meses.")
+    except Exception: return "Motor: versão desconhecida."
+
+class SafePage(QWebEnginePage):
+    """Every web tab: external-app protocols are never launched and certificate errors are always refused."""
+    WEB = {"http", "https", "about", "blob", "data", "file", "chrome", "chrome-error", "view-source", "qrc", "javascript"}
+    def __init__(s, prof, parent):
+        super().__init__(prof, parent); s.certificateError.connect(lambda e: e.rejectCertificate())
+    def acceptNavigationRequest(s, url, kind, main):
+        sc = url.scheme()
+        if sc in s.WEB: return True
+        if sc in ("mailto", "tel") and main:
+            Y, N = QMessageBox.StandardButton.Yes, QMessageBox.StandardButton.No
+            if QMessageBox.question(QApplication.activeWindow(), "Harpye", f"Open this {sc}: link in another app?\n{url.toString()[:200]}", Y | N, N) == Y:
+                QDesktopServices.openUrl(url)
+        return False                                  # ms-msdt:, search-ms:, custom app protocols... are dropped
+
+class View(QWebEngineView):
+    def __init__(s, win):
+        super().__init__(); s.win, s.away = win, None
+        s.setPage(SafePage(win.prof, s))
+    def createWindow(s, _): return s.win.tab("about:blank")
+
+class Win(QMainWindow):
+    def __init__(s, private=False):
+        super().__init__(); s.private = private
+        s.glassy = bool(UI["liquid"]) and not os.environ.get("HARPYE_NOGLASS")     # HARPYE_NOGLASS=1 = emergency off
+        if s.glassy:                                 # a translucent top-level window is slow on Windows: opt-in only
+            s.setWindowFlag(Qt.WindowType.FramelessWindowHint)
+            if UI["liquid_acrylic"]: s.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        s.setWindowTitle("Harpye" + (" - Private" if private else "")); s.setWindowIcon(ICON); s.resize(1100, 760)
+        s.prof = make_profile(private, s); s.prof.downloadRequested.connect(s.download)
+        s.tabs = QTabWidget(documentMode=True, tabsClosable=True, movable=True)
+        s.tabs.setElideMode(Qt.TextElideMode.ElideRight); s.tabs.setIconSize(QSize(16, 16))
+        s.prog = QProgressBar(textVisible=False, maximum=100); s.closed = []; s.busy_perm = False
+        c = QWidget(); cl = QVBoxLayout(c); cl.setContentsMargins(0, 0, 0, 0); cl.setSpacing(0)
+        cl.addWidget(s.prog); cl.addWidget(s.tabs); s.setCentralWidget(c)
+        plus = QToolButton(text="+"); plus.clicked.connect(lambda: s.tab()); s.tabs.setCornerWidget(plus, Qt.Corner.TopLeftCorner)
+        s.tabs.tabBar().setExpanding(False); s.tabs.tabBar().setDrawBase(False)
+        s.tabs.tabCloseRequested.connect(s.close_tab); s.tabs.currentChanged.connect(s.switched)
+        tb = s.tb = QToolBar(); tb.setMovable(False); tb.setContextMenuPolicy(Qt.ContextMenuPolicy.PreventContextMenu); s.addToolBar(tb)
+        for g, f in (("←", lambda: s.cur().back()), ("→", lambda: s.cur().forward()),
+                     ("⟳", lambda: s.cur().reload())): tb.addAction(s.act(g, f))
+        s.bar = QLineEdit(placeholderText="Search Google or type a URL")
+        s.bar.returnPressed.connect(lambda: s.cur().load(to_url(s.bar.text()))); tb.addWidget(s.bar)
+        m, b = QMenu(s), QToolButton(); b.setText("⋯"); b.setMenu(m)
+        b.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup); tb.addWidget(b)
+        keys = [("New tab", "Ctrl+T", lambda: s.tab()), ("Private window", "Ctrl+Shift+N", s.private_win),
+                ("Bookmark page", "Ctrl+D", s.bookmark), ("Bookmarks", "Ctrl+B", lambda: s.listing("bookmarks")),
+                ("History", "Ctrl+H", lambda: s.listing("history")),
+                ("Downloads", "Ctrl+J", s.downloads),
+                ("Settings", "Ctrl+,", s.open_settings), ("Developer mode", "Ctrl+Shift+F12", s.open_dev), ("Clear browsing data now", "Ctrl+Shift+Del", s.wipe),
+                (None, "Ctrl+W", lambda: s.close_tab(s.tabs.currentIndex())),
+                (None, "Ctrl+L", s.focus_bar),
+                (None, "Ctrl+R", lambda: s.cur().reload()), (None, "Alt+Left", lambda: s.cur().back()),
+                (None, "Alt+Right", lambda: s.cur().forward()),
+                (None, "Ctrl+F", lambda: (s.find.show(), s.find.setFocus(), s.find.selectAll())),
+                (None, "Ctrl+=", lambda: s.zoom(.1)), (None, "Ctrl++", lambda: s.zoom(.1)),
+                (None, "Ctrl+-", lambda: s.zoom(-.1)), (None, "Ctrl+0", lambda: s.zoom(0)),
+                (None, "Ctrl+Shift+T", lambda: s.closed and s.tab(s.closed.pop())),
+                (None, "F11", lambda: s.showNormal() if s.isFullScreen() else s.showFullScreen())]
+        for n, k, f in keys:
+            QShortcut(QKeySequence(k), s, activated=f)
+            if n: m.addAction(s.act(f"{n}\t{k}", f))
+        m.addSeparator()
+        m.addAction(s.act("Reset site permissions", lambda: [p.reset() for p in s.prof.listAllPermissions()]))
+        sub = m.addMenu("Clear on exit")
+        for k, n in (("cookies", "Cookies & site data"), ("cache", "Cache"), ("history", "History")):
+            a = sub.addAction(n); a.setCheckable(True); a.setChecked(k in cfg["exit"])
+            a.toggled.connect(lambda on, k=k: (cfg.update(exit=sorted(set(cfg["exit"]) ^ {k})), save()))
+        s.find = QLineEdit(placeholderText="Find in page"); s.find.hide(); s.statusBar().addPermanentWidget(s.find)
+        s.find.textChanged.connect(lambda x: s.cur().findText(x)); s.find.returnPressed.connect(lambda: s.cur().findText(s.find.text()))
+        esc = QShortcut(QKeySequence("Esc"), s.find, activated=lambda: (s.find.hide(), s.cur().findText(""), s.cur().setFocus()))
+        esc.setContext(Qt.ShortcutContext.WidgetShortcut)
+        t = QTimer(s); t.timeout.connect(s.sweep); t.start(15000)
+        s.menu = m
+        if s.glassy:                                 # layer 2: replace the Qt bars with the floating HTML glass chrome
+            s.tb.hide(); s.prog.hide(); s.tabs.tabBar().hide(); s.tabs.cornerWidget(Qt.Corner.TopLeftCorner).hide()
+            s.glass = Chrome(s); c = s.centralWidget(); s.statusBar().hide()          # no black strip at the bottom
+            top = Qt.WidgetAttribute.WA_AlwaysStackOnTop
+            s.find.setParent(c); s.find.setFixedWidth(240); s.find.setAttribute(top)
+            s.toast = QLabel(c); s.toast.setAttribute(top); s.toast.hide()
+            s.toast.setStyleSheet("background:rgba(20,22,30,215);color:#fff;border:1px solid rgba(255,255,255,60);border-radius:14px;padding:8px 16px")
+            s.toast_t = QTimer(s); s.toast_t.setSingleShot(True); s.toast_t.timeout.connect(s.toast.hide)
+            s.grip = QSizeGrip(c); s.grip.resize(16, 16); s.grip.setAttribute(top)       # resize handle (frameless window)   # freeze idle tabs, discard long-idle ones
+
+    def act(s, text, f):
+        a = QAction(text, s); a.triggered.connect(f); return a
+    def cur(s): return s.tabs.currentWidget()
+
+    def tab(s, url=None):
+        v = View(s); i = s.tabs.addTab(v, "New tab"); s.tabs.setCurrentIndex(i)
+        v.page().permissionRequested.connect(s.perm)
+        def title(t): i = s.tabs.indexOf(v); s.tabs.setTabText(i, t or "New tab"); s.tabs.setTabToolTip(i, t)
+        v.titleChanged.connect(title); v.page().fullScreenRequested.connect(s.fs)
+        s.tabs.setTabIcon(i, ICON)   # site favicon when available, Harpye logo otherwise
+        v.iconChanged.connect(lambda ic: s.tabs.setTabIcon(s.tabs.indexOf(v), ic if not ic.isNull() else ICON))
+        v.loadProgress.connect(lambda p: v is s.cur() and s.prog.setValue(0 if p >= 100 else p))
+        v.urlChanged.connect(lambda u: v is s.cur() and s.show_url(u))
+        v.loadFinished.connect(lambda ok: s.loaded(v, ok))
+        if url: v.load(QUrl(url))
+        else: v.setHtml(newtab(), QUrl.fromLocalFile(UI["bgimg"]) if UI["bgimg"] else QUrl()); v.setFocus()
+        return v
+
+    def show_url(s, u):
+        s.bar.setText((u.toString() if u.host().isascii() else u.toString(QUrl.ComponentFormattingOption.FullyEncoded))   # IDN lookalikes show as xn--
+                       if u.scheme() in ("http", "https", "file", "chrome") else "")
+        s.bar.setProperty("bad", u.scheme() == "http"); s.bar.style().unpolish(s.bar); s.bar.style().polish(s.bar)  # red = unencrypted
+    def zoom(s, d):
+        v = s.cur(); v.setZoomFactor(1.0 if d == 0 else max(.25, min(5, v.zoomFactor() + d)))
+    def fs(s, r):                                   # HTML fullscreen (YouTube etc.)
+        r.accept(); on = r.toggleOn(); s.tb.setVisible(not on and not s.glassy); s.tabs.tabBar().setVisible(not on and not s.glassy)
+        if s.glassy: s.glass.setVisible(not on)
+        s.showFullScreen() if on else s.showNormal()
+        if on: s.say("Fullscreen - press Esc to exit", 4000)        # lets you spot fake-browser fullscreen pages
+    def close_tab(s, i):
+        v = s.tabs.widget(i); u = v.url().toString(); s.tabs.removeTab(i); v.deleteLater()
+        if u.startswith("http"): s.closed.append(u)
+        if not s.tabs.count(): s.close()
+    def switched(s, i):
+        v, now = s.tabs.widget(i), time.time()
+        for k in range(s.tabs.count()):
+            w = s.tabs.widget(k); w.away = None if w is v else (w.away or now)
+        if v: v.page().setLifecycleState(QWebEnginePage.LifecycleState.Active); s.show_url(v.url()); s.prog.setValue(0)
+    def sweep(s):
+        now, L = time.time(), QWebEnginePage.LifecycleState
+        for i in range(s.tabs.count()):
+            v = s.tabs.widget(i)
+            if v.away and not v.page().recentlyAudible():
+                d = now - v.away
+                if UI["discard"] and d > UI["discard"] * 60: v.page().setLifecycleState(L.Discarded)
+                elif d > UI["freeze"]: v.page().setLifecycleState(L.Frozen)
+
+    def loaded(s, v, ok):
+        global BENCH
+        if BENCH: print(f"startup -> first page: {(time.perf_counter() - T0) * 1000:.0f} ms"); BENCH = False
+        u = v.url()
+        if not ok and u.scheme() == "https" and u.host() in UP and QMessageBox.question(
+                s, "Harpye", f"{u.host()} doesn't support HTTPS.\nContinue over unencrypted HTTP?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No
+        ) == QMessageBox.StandardButton.Yes:
+            OKHTTP.add(u.host()); u.setScheme("http"); return v.load(u)
+        if ok and not s.private and UI["savehist"] and u.scheme() in ("http", "https") and not sensitive(u.toString()):
+            DB.execute("INSERT INTO history VALUES(?,?,?)", (u.toString(), v.title(), time.time())); DB.commit()
+
+    def perm(s, p):                                   # default answer is NO; only the visible tab may ask, one prompt at a time
+        v = s.cur()
+        if s.busy_perm or v is None or p.origin().host() != v.url().host(): return p.deny()
+        s.busy_perm = True; Y, N = QMessageBox.StandardButton.Yes, QMessageBox.StandardButton.No
+        ok = QMessageBox.question(s, "Permission", f"{p.origin().host()} wants permission: {p.permissionType().name}\nAllow?", Y | N, N) == Y
+        s.busy_perm = False
+        p.grant() if ok else p.deny()
+
+    def download(s, d):
+        n = d.downloadFileName(); Y, N = QMessageBox.StandardButton.Yes, QMessageBox.StandardButton.No
+        if n.lower().endswith(DANGER) and QMessageBox.warning(s, "Harpye", f"'{n}' can run code on your computer.\nOnly keep it if you fully trust {d.url().host()}.\n\nDownload anyway?", Y | N, N) != Y:
+            return d.cancel()
+        d.setDownloadDirectory(str(DL)); d.accept(); DLS.append(d)
+        def prog():
+            t, r = d.totalBytes(), d.receivedBytes()
+            s.say(f"↓ {n}  " + (f"{100 * r // t}%" if t > 0 else f"{r >> 10} KB"))
+        d.receivedBytesChanged.connect(prog)
+        def done():
+            if d.state().name != "DownloadCompleted": return
+            s.say(f"✓ Saved {n}", 6000); motw(str(Path(d.downloadDirectory()) / d.downloadFileName()), d.url().toString())
+        d.isFinishedChanged.connect(done)
+
+    def say(s, text, ms=3000):                       # status-bar message, or a floating toast in glass mode
+        if not s.glassy: return s.statusBar().showMessage(text, ms)
+        s.toast.setText(text); s.toast.adjustSize(); c = s.centralWidget()
+        s.toast.move((c.width() - s.toast.width()) // 2, c.height() - s.toast.height() - 24); s.toast.show(); s.toast_t.start(ms or 3000)
+    def glass_auto(s): return UI["liquid_auto"]
+    def glass_refract(s): return UI["liquid_refract"]
+    def glass_live(s): return UI["liquid_live"]
+    def focus_bar(s):
+        if s.glassy: s.glass.setFocus(); s.glass.page().runJavaScript("show(8000);A.focus();A.select()")
+        else: s.bar.setFocus(); s.bar.selectAll()
+    def glass_cmd(s, c, a):                          # commands coming from the HTML chrome
+        v = s.cur()
+        if c == "new": s.tab()
+        elif c == "sel": s.tabs.setCurrentIndex(int(a))
+        elif c == "close": s.close_tab(int(a))
+        elif c == "back": v.back()
+        elif c == "fwd": v.forward()
+        elif c == "reload": v.reload()
+        elif c == "go": v.load(to_url(a)); v.setFocus()
+        elif c == "menu": s.menu.exec(QCursor.pos())
+        elif c == "min": s.showMinimized()
+        elif c == "max": s.showNormal() if s.isMaximized() else s.showMaximized()
+        elif c == "x": s.close()
+        elif c == "drag": s.windowHandle().startSystemMove()
+        elif c == "mask":                            # only the glass pills catch clicks; the rest falls through to the page
+            r = QRegion()
+            for q in a.split(";"):
+                if q: x, y, w, h = map(int, q.split(",")); r = r.united(QRegion(x, y, w, h))
+            g = s.glass; g.cur_h = 8 if a.endswith(",8") and ";" not in a else g.H     # bars hidden: overlay shrinks to a hot zone
+            g.place(); g.setMask(r); g.sig = None
+
+    def open_dev(s):
+        from harpye_dev import open_dev; open_dev(s)        # loaded only when used
+
+    def open_settings(s): Settings(s).exec()
+
+    def fade(s):
+        if not UI["fade"]: return        # fades only the toolbar, and removes the effect afterwards (no lasting cost)
+        e = QGraphicsOpacityEffect(s.tb); s.tb.setGraphicsEffect(e)
+        s.anim = QPropertyAnimation(e, b"opacity", s); s.anim.setDuration(400); s.anim.setStartValue(0.0); s.anim.setEndValue(1.0)
+        s.anim.finished.connect(lambda: s.tb.setGraphicsEffect(None)); s.anim.start()
+
+    def downloads(s):
+        d = QDialog(s); d.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose); d.setWindowTitle("Downloads"); d.resize(520, 360)
+        l = QListWidget(); QVBoxLayout(d).addWidget(l)
+        def fill():
+            l.clear()
+            for x in reversed(DLS):
+                t, r = x.totalBytes(), x.receivedBytes()
+                st = "✓ Done" if x.isFinished() else (f"{100 * r // t}%" if t > 0 else f"{r >> 10} KB")
+                i = QListWidgetItem(f"{x.downloadFileName()}    {st}")
+                i.setData(Qt.ItemDataRole.UserRole, str(Path(x.downloadDirectory()) / x.downloadFileName())); l.addItem(i)
+        t = QTimer(d); t.timeout.connect(fill); t.start(500); fill()
+        l.itemActivated.connect(lambda i: QDesktopServices.openUrl(QUrl.fromLocalFile(i.data(Qt.ItemDataRole.UserRole))))
+        d.show()
+
+    def bookmark(s):
+        v, u = s.cur(), s.cur().url().toString()
+        if DB.execute("DELETE FROM bookmarks WHERE url=?", (u,)).rowcount: m = "Bookmark removed"
+        else: DB.execute("INSERT INTO bookmarks VALUES(?,?,?)", (u, v.title(), time.time())); m = "Bookmarked"
+        DB.commit(); s.say(m, 2500)
+
+    def listing(s, kind):                       # kind is only ever "history" or "bookmarks"
+        d = QDialog(s); d.setWindowTitle(kind.title()); d.resize(560, 480); v = QVBoxLayout(d)
+        f, l = QLineEdit(placeholderText="Filter"), QListWidget(); v.addWidget(f); v.addWidget(l)
+        def fill():
+            l.clear(); q = f"%{f.text()}%"
+            for u, t in DB.execute(f"SELECT url,title FROM {kind} WHERE url LIKE ? OR title LIKE ? "
+                                   "ORDER BY ts DESC LIMIT 300", (q, q)):
+                i = QListWidgetItem(f"{t or u}\n{u}"); i.setData(Qt.ItemDataRole.UserRole, u); l.addItem(i)
+        f.textChanged.connect(fill); fill()
+        l.itemActivated.connect(lambda i: (s.tab(i.data(Qt.ItemDataRole.UserRole)), d.close()))
+        d.show()
+
+    def wipe(s):
+        if QMessageBox.question(s, "Harpye", "Clear cookies, cache and history?") != QMessageBox.StandardButton.Yes: return
+        s.prof.cookieStore().deleteAllCookies(); s.prof.clearHttpCache()
+        DB.execute("DELETE FROM history"); DB.commit(); s.say("Cleared", 3000)
+
+    def private_win(s):
+        w = Win(True); wins.append(w); w.tab(); w.show(); mica(w, UI["mica"]); w.glassy and UI["liquid_acrylic"] and acrylic(w)
+
+    def closeEvent(s, e):
+        if not s.private:
+            cfg["session"] = [u for u in (s.tabs.widget(i).url().toString() for i in range(s.tabs.count()))
+                              if u.startswith("http") and not sensitive(u)]
+            cfg["pending"] = list(cfg["exit"]); save()
+        if s in wins: wins.remove(s)
+        e.accept()
+
+class Settings(QDialog):
+    PK = set(PRESETS["lite"])
+
+    def __init__(s, win):
+        super().__init__(win); s.setWindowTitle("Configurações"); s.resize(540, 640); s.ctl = {}
+        tabs = QTabWidget(); lay = QVBoxLayout(s); lay.addWidget(tabs)
+        def page(n): w = QWidget(); f = QFormLayout(w); tabs.addTab(w, n); return f
+        a, p, v = page("Aparência"), page("Desempenho"), page("Privacidade"); C = s.add
+        C(a, "Perfil", "preset", "combo", [("Leve", "lite"), ("Equilibrado", "balanced"), ("Máximo (muitos efeitos)", "max"), ("Personalizado", "custom")])
+        C(a, "Tema", "theme", "combo", [("Escuro", "dark"), ("Preto AMOLED", "amoled"), ("Claro", "light"), ("Personalizado", "custom")])
+        C(a, "Cor de destaque", "accent", "color")
+        sw = QWidget(); h = QHBoxLayout(sw); h.setContentsMargins(0, 0, 0, 0)
+        for c in ("#8b7bff", "#4f9dff", "#2ecc9a", "#ffb454", "#ff6b8b", "#e5484d"):
+            b = QPushButton(); b.setFixedSize(26, 26); b.setStyleSheet(f"background:{c};border-radius:13px;border:0")
+            b.clicked.connect(lambda _, c=c: s.set("accent", c)); h.addWidget(b)
+        a.addRow("", sw)
+        C(a, "Cor de fundo", "bg", "color"); C(a, "Cor do texto", "fg", "color")
+        C(a, "Vidro (transparência)", "glass", "slider", 0, 60); C(a, "Arredondamento", "radius", "slider", 2, 24)
+        C(a, "Fonte", "font", "font"); C(a, "Tamanho do texto", "fsize", "spin", 8, 20, " pt")
+        C(a, "Barra compacta", "compact", "check"); C(a, "Animação ao abrir", "fade", "check")
+        C(a, "Barra de título Mica (Windows 11)", "mica", "check")
+        C(a, "Efeitos na nova aba", "newtab", "combo", [("Nenhum", 0), ("Suave", 1), ("Aurora animada", 2)])
+        C(a, "Logo na nova aba", "logo", "check")
+        C(a, "Liquid Glass: janela sem moldura (reiniciar)", "liquid", "check")
+        C(a, "Liquid Glass: vidro ao vivo (usa mais CPU)", "liquid_live", "check")
+        C(a, "Liquid Glass: ocultar barras automaticamente", "liquid_auto", "check")
+        C(a, "Liquid Glass: refração SVG nas bordas (mais pesado)", "liquid_refract", "check")
+        C(a, "Liquid Glass: Acrylic do sistema (mais pesado, reiniciar)", "liquid_acrylic", "check")
+        r = QWidget(); h = QHBoxLayout(r); h.setContentsMargins(0, 0, 0, 0)
+        b, x = QPushButton("Escolher…"), QPushButton("Remover"); h.addWidget(b); h.addWidget(x)
+        b.clicked.connect(lambda: (lambda f: f and s.set("bgimg", f))(
+            QFileDialog.getOpenFileName(s, "Imagem", "", "Imagens (*.png *.jpg *.jpeg *.webp)")[0]))
+        x.clicked.connect(lambda: s.set("bgimg", "")); a.addRow("Imagem da nova aba", r)
+        C(p, "Congelar abas inativas após", "freeze", "spin", 5, 600, " s")
+        C(p, "Descartar abas após (0 = nunca)", "discard", "spin", 0, 240, " min")
+        C(p, "Cache em disco (0 = automático)", "cache", "spin", 0, 4096, " MB")
+        C(p, "Aceleração por GPU", "gpu", "check")
+        C(p, "Forçar GPU em driver bloqueado (menos seguro)", "gpu_force", "check")
+        p.addRow(QLabel("GPU e cache valem depois de reiniciar o Harpye.\nSe um vídeo travar, tente ligar/desligar a GPU."))
+        g = QPushButton("Abrir diagnóstico de vídeo (chrome://gpu)"); g.clicked.connect(lambda: (win.tab("chrome://gpu"), s.accept())); p.addRow(g)
+        C(v, "Bloquear rastreadores e anúncios", "block", "check"); C(v, "Bloquear cookies de terceiros", "nocookie3", "check")
+        C(v, "Salvar histórico de navegação", "savehist", "check")
+        el = QLabel(engine_text()); el.setWordWrap(True); v.addRow(el)
+        foot = QHBoxLayout(); sig = QLabel(f"Harpye {__version__}  ·  Augusto Volpi")
+        sig.setStyleSheet("color:rgba(128,128,128,170);font-size:11px")          # unobtrusive credit line
+        close = QPushButton("Fechar"); close.clicked.connect(s.accept)
+        foot.addWidget(sig); foot.addStretch(); foot.addWidget(close); lay.addLayout(foot)
+        s.finished.connect(lambda: save()); s.load()
+
+    def add(s, f, label, key, kind, *a):
+        if kind == "combo":
+            w = QComboBox(); [w.addItem(t, d) for t, d in a[0]]
+            get, put, sig = w.currentData, (lambda x: w.setCurrentIndex(max(0, w.findData(x)))), w.currentIndexChanged
+        elif kind == "check": w = QCheckBox(); get, put, sig = w.isChecked, w.setChecked, w.toggled
+        elif kind == "slider": w = QSlider(Qt.Orientation.Horizontal); w.setRange(*a); get, put, sig = w.value, w.setValue, w.valueChanged
+        elif kind == "spin":
+            w = QSpinBox(); w.setRange(a[0], a[1]); w.setSuffix(a[2] if len(a) > 2 else ""); get, put, sig = w.value, w.setValue, w.valueChanged
+        elif kind == "font":
+            w = QFontComboBox(); get, sig = (lambda: w.currentFont().family()), w.currentFontChanged
+            put = lambda x: w.setCurrentFont(QFont(x))
+        else:                                        # color button
+            w = QPushButton(); sig = get = None
+            def put(x): w.setText(x); w.setStyleSheet(f"background:{x};color:{'#000' if QColor(x).lightness() > 140 else '#fff'};border:1px solid #888")
+            w.clicked.connect(lambda: (lambda c: c.isValid() and s.set(key, c.name()))(QColorDialog.getColor(QColor(UI[key]), s)))
+        if sig: sig.connect(lambda *_: s.set(key, get()))
+        s.ctl[key] = (w, put); f.addRow(label, w)
+
+    def set(s, k, v):
+        if UI.get(k) == v: return
+        UI[k] = v
+        if k == "preset" and v in PRESETS: UI.update(PRESETS[v])
+        elif k == "theme" and v in THEMES: UI["bg"], UI["fg"] = THEMES[v]
+        elif k in s.PK: UI["preset"] = "custom"
+        elif k in ("bg", "fg"): UI["theme"] = "custom"
+        s.load(); apply_ui()
+
+    def load(s):
+        for k, (w, put) in s.ctl.items(): w.blockSignals(True); put(UI[k]); w.blockSignals(False)
+
+def main():
+    global ICON
+    app = QApplication(sys.argv); app.setApplicationName("Harpye")
+    px = QPixmap(64, 64); px.fill(Qt.GlobalColor.transparent); p = QPainter(px)
+    QSvgRenderer(QByteArray(LOGO.encode())).render(p); p.end(); ICON = QIcon(px)
+    apply_pending()
+    apply_ui(); w = Win(); wins.append(w)
+    ses = [u for u in cfg["session"] if isinstance(u, str) and u.startswith(("http://", "https://"))]     # cfg.json is untrusted
+    for u in ses or [None]: w.tab(u)
+    w.show(); mica(w, UI["mica"]); w.glassy and UI["liquid_acrylic"] and acrylic(w); w.fade(); code = app.exec(); apply_pending(); sys.exit(code)
+
+if __name__ == "__main__":
+    main()
