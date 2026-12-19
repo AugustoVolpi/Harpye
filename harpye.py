@@ -36,7 +36,7 @@ from PyQt6.QtWidgets import (QApplication, QMainWindow, QToolBar, QLineEdit, QTa
 from PyQt6.QtWebEngineCore import (QWebEngineProfile, QWebEnginePage, QWebEngineSettings,
                                    QWebEngineUrlRequestInterceptor, QWebEngineUrlRequestInfo)
 from PyQt6.QtWebEngineWidgets import QWebEngineView
-from harpye_glass import Chrome, GlassCanvas, apply_windows_backdrop
+from harpye_glass import Chrome, GlassCanvas, apply_windows_backdrop, remove_windows_backdrop
 
 LOGO = ('<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" fill="#8b7bff">'
         '<path d="M31 54 8 12l17 9 6 16z"/><path d="M33 54 56 12l-17 9-6 16z"/>'
@@ -145,8 +145,7 @@ def apply_ui():
         if getattr(w, "glassy", False):
             if UI["liquid_acrylic"]: acrylic(w)
             elif getattr(w, "_harpye_window_effect", None):
-                try: w._harpye_window_effect.removeBackgroundEffect(int(w.winId()))
-                except Exception: pass
+                remove_windows_backdrop(int(w.winId()), window=w)
     cfg["ui"] = UI
 
 DB = sqlite3.connect(HOME / "harpye.db")

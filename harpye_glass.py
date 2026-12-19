@@ -305,6 +305,39 @@ def apply_windows_backdrop(hwnd, dark=True, window=None):
         _logger.exception("All native backdrop methods failed; translucent QSS fallback remains active")
         return False
 
+def remove_windows_backdrop(hwnd, window=None):
+    """Disable the current Windows accent policy without truncating 64-bit HWND values."""
+    if sys.platform != "win32" or not hwnd:
+        return False
+    try:
+        import ctypes
+        from ctypes import wintypes
+        from qframelesswindow.windows.window_effect import WindowsWindowEffect
+        from qframelesswindow.windows.c_structures import (
+            ACCENT_POLICY, ACCENT_STATE, WINDOWCOMPOSITIONATTRIB,
+            WINDOWCOMPOSITIONATTRIBDATA,
+        )
+        effect = WindowsWindowEffect(window)
+        fn = effect.SetWindowCompositionAttribute
+        fn.argtypes = [wintypes.HWND, ctypes.POINTER(WINDOWCOMPOSITIONATTRIBDATA)]
+        fn.restype = wintypes.BOOL
+        policy = ACCENT_POLICY()
+        policy.AccentState = ACCENT_STATE.ACCENT_DISABLED.value
+        data = WINDOWCOMPOSITIONATTRIBDATA()
+        data.Attribute = WINDOWCOMPOSITIONATTRIB.WCA_ACCENT_POLICY.value
+        data.Data = ctypes.pointer(policy)
+        data.SizeOfData = ctypes.sizeof(policy)
+        ok = bool(fn(wintypes.HWND(hwnd), ctypes.byref(data)))
+        if ok:
+            _logger.info("Windows backdrop disabled")
+        else:
+            _logger.warning("Windows backdrop disable API returned FALSE (winerror=%s)", ctypes.get_last_error())
+        return ok
+    except Exception:
+        _logger.exception("Could not disable Windows backdrop")
+        return False
+
+
 
 class Page(QWebEnginePage):
     def __init__(s, prof, win, parent):
