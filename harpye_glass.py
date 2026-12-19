@@ -130,7 +130,7 @@ function tryHide(){if(document.activeElement===A||document.querySelector('.g:hov
  document.body.classList.add('hid');setTimeout(()=>{if(document.body.classList.contains('hid')){hm=true;fit()}},700)}
 $('#hot').addEventListener('pointerenter',()=>show());
 addEventListener('resize',()=>requestAnimationFrame(fit));
-function S(st){document.documentElement.style.setProperty('--glass-alpha',String(st.alpha??.30));A.placeholder=st.lang==='en'?'Search Google or enter URL':'Pesquisar no Google ou digitar URL';document.body.classList.toggle('nr',!st.refr);document.body.classList.toggle('bad',!!st.bad);document.documentElement.style.setProperty('--p',st.p);
+function S(st){A.placeholder=st.lang==='en'?'Search Google or enter URL':'Pesquisar no Google ou digitar URL';document.body.classList.toggle('nr',!st.refr);document.body.classList.toggle('bad',!!st.bad);document.documentElement.style.setProperty('--p',st.p);
  $('#bk').classList.toggle('off',!st.b);$('#fw').classList.toggle('off',!st.f);if(document.activeElement!==A)A.value=st.url;
  const T=$('#tabs');T.querySelectorAll('.tab').forEach(e=>e.remove());
  st.tabs.forEach((t,i)=>{const e=document.createElement('div');e.className='tab'+(i==st.cur?' on':'')+(st.tabs.length>n0&&i==st.tabs.length-1?' pop':'');
