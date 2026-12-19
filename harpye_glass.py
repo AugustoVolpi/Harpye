@@ -83,7 +83,7 @@ body.bad #addr{box-shadow:0 10px 30px rgba(0,0,0,.3),inset 0 0 0 1.5px #ff5a5f}
  <div id=addr class=g><input id=a spellcheck=false placeholder="Pesquisar no Google ou digitar URL"><div id=p></div></div>
  <div id=menu class="g row"><div class=b data-c=menu>&#8943;</div></div></div>
 <script>
-const $=s=>document.querySelector(s),A=$('#a'),NS='http://www.w3.org/2000/svg',rf=CSS.supports('backdrop-filter','url(#a)');let N=0,lastM='',n0=0,hm=false,canHide=false,hideT,lastK='',wasBlank=true;
+const $=s=>document.querySelector(s),A=$('#a'),NS='http://www.w3.org/2000/svg',rf=CSS.supports('backdrop-filter','url(#a)');let N=0,lastM='',lastPanels='',n0=0,hm=false,canHide=false,hideT,lastK='',wasBlank=true;
 const cmd=(c,a)=>{location.href='hcmd://c/'+c+'?a='+encodeURIComponent(a||'')+'&n='+(++N)};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-c]');if(b)cmd(b.dataset.c,b.dataset.a)});
 $('#tabs').addEventListener('mousedown',e=>{if(e.target.id=='tabs')cmd('drag')});
@@ -104,6 +104,8 @@ function rr(x,y,w,h,r){r=Math.min(r,h/2,w/2);return `M${x+r} ${y}H${x+w-r}A${r} 
 function fit(){const G=[...document.querySelectorAll('.g')];G.forEach(lens);
  const B=G.map(g=>{const p=g.parentElement;return [p.offsetLeft+g.offsetLeft,p.offsetTop+g.offsetTop,g.offsetWidth,g.offsetHeight]}),R=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--radius'))||22;
  $('#bd').style.clipPath="path('"+B.map(b=>rr(...b,R)).join('')+"')";           // snapshot visible only under the pills
+ const panelData=B.map(b=>b.join(',')).join(';');
+ if(panelData!==lastPanels){lastPanels=panelData;cmd('panels',panelData)}
  const m=hm?`0,0,${innerWidth},8`:B.map(b=>[b[0]-6,b[1]-6,b[2]+12,b[3]+14].join(',')).join(';');
  if(m!=lastM){lastM=m;cmd('mask',m)}}
 function show(ms){document.body.classList.remove('hid');hm=false;clearTimeout(hideT);if(canHide)hideT=setTimeout(tryHide,ms||1600);fit()}
@@ -274,7 +276,7 @@ class Chrome(QWebEngineView):
     def place(s):                                  # runs only when the window size / overlay height changes
         w, c = s.win, s.win.centralWidget()
         if getattr(w, "glass_canvas", None):
-            w.glass_canvas.setGeometry(c.rect()); w.glass_canvas.lower()
+            w.glass_canvas.setGeometry(c.rect()); w.glass_canvas.raise_()
         s.setGeometry(0, 0, c.width(), s.cur_h); s.raise_()
         w.find.move(c.width() - w.find.width() - 20, c.height() - w.find.height() - 20); w.grip.move(c.width() - 16, c.height() - 16)
 
