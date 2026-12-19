@@ -42,7 +42,7 @@ LOGO = ('<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" fill="#8b7b
         '<path d="M31 54 8 12l17 9 6 16z"/><path d="M33 54 56 12l-17 9-6 16z"/>'
         '<path d="M28 50 14 26l11 6z" opacity=".45"/><path d="M36 50 50 26l-11 6z" opacity=".45"/>'
         '<circle cx="32" cy="17" r="4"/></svg>')
-NT = """html{height:100%;background:@BGL@;color:@FG@;font:16px "@FONT@",system-ui,sans-serif}body{margin:0;height:100%;display:grid;place-items:center}
+NT = """html{height:100%;background:linear-gradient(rgba(@BGR@,@NTA@),rgba(@BGR@,@NTA@)),@BGL@;color:@FG@;font:16px "@FONT@",system-ui,sans-serif}body{margin:0;height:100%;display:grid;place-items:center}
 form{width:min(580px,88vw);text-align:center}svg{width:76px}h1{font-weight:300;letter-spacing:.4em;margin:.3em 0 1em;text-indent:.4em}
 input{width:100%;box-sizing:border-box;padding:15px 24px;border-radius:30px;color:inherit;font:inherit;outline:0;background:rgba(@W@,.07);border:1px solid rgba(@W@,.16)}input:focus{border-color:@A@}"""
 NT1 = """form{animation:up .7s cubic-bezier(.2,.8,.2,1) both}svg{filter:drop-shadow(0 6px 22px rgba(@AR@,.5))}
@@ -86,13 +86,13 @@ THEMES = {"dark": ("#0f1115", "#e7e9ee"), "amoled": ("#000000", "#ffffff"), "lig
 # Profiles tune both presentation and real resource-management settings.
 # Values are starting points; every option remains editable in Settings.
 PRESETS = {
-    "lite": dict(glass=12, radius=12, fade=False, mica=False, newtab=0, compact=True,
+    "lite": dict(glass=12, glass_alpha=38, newtab_alpha=28, radius=12, fade=False, mica=False, newtab=0, compact=True,
                  freeze=20, discard=3, cache=128, gpu=True, gpu_force=False,
                  liquid=False, liquid_live=False, liquid_refract=False, liquid_acrylic=False),
-    "balanced": dict(glass=18, radius=16, fade=True, mica=False, newtab=1, compact=False,
+    "balanced": dict(glass=22, glass_alpha=32, newtab_alpha=20, radius=16, fade=True, mica=False, newtab=1, compact=False,
                      freeze=30, discard=5, cache=256, gpu=True, gpu_force=False,
                      liquid=False, liquid_live=False, liquid_refract=False, liquid_acrylic=False),
-    "max": dict(glass=30, radius=22, fade=True, mica=False, newtab=2, compact=False,
+    "max": dict(glass=48, glass_alpha=22, newtab_alpha=12, radius=24, fade=True, mica=False, newtab=2, compact=False,
                 freeze=60, discard=10, cache=512, gpu=True, gpu_force=False,
                 liquid=True, liquid_live=True, liquid_refract=True, liquid_acrylic=True)
 }
@@ -262,7 +262,11 @@ class Win(QMainWindow):
         s.tabs = QTabWidget(documentMode=True, tabsClosable=True, movable=True)
         s.tabs.setElideMode(Qt.TextElideMode.ElideRight); s.tabs.setIconSize(QSize(16, 16))
         s.prog = QProgressBar(textVisible=False, maximum=100); s.closed = []; s.busy_perm = False
-        c = QWidget(); cl = QVBoxLayout(c); cl.setContentsMargins(0, 0, 0, 0); cl.setSpacing(0)
+        c = QWidget()
+        if s.glassy and UI["liquid_acrylic"]:
+            c.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+            c.setStyleSheet("background:transparent")
+        cl = QVBoxLayout(c); cl.setContentsMargins(0, 0, 0, 0); cl.setSpacing(0)
         cl.addWidget(s.prog); cl.addWidget(s.tabs); s.setCentralWidget(c)
         plus = QToolButton(text="+"); plus.clicked.connect(lambda: s.tab()); s.tabs.setCornerWidget(plus, Qt.Corner.TopLeftCorner)
         s.tabs.tabBar().setExpanding(False); s.tabs.tabBar().setDrawBase(False)
@@ -500,6 +504,7 @@ class Settings(QDialog):
         lay.setSpacing(12)
         lay.addWidget(tabs)
 
+        def tr(pt, en): return en if UI["language"] == "en" else pt
         def page(name, intro):
             root = QWidget()
             outer = QVBoxLayout(root)
@@ -530,13 +535,13 @@ class Settings(QDialog):
             stack.addWidget(group)
             return form
 
-        a = page("Aparência", "Deixe o navegador com a sua cara. As mudanças visuais são aplicadas na hora.")
-        p = page("Desempenho", "Escolha como o Harpye distribui memória, cache e recursos entre as abas.")
-        v = page("Privacidade", "Controles simples para reduzir rastreamento e decidir quais dados ficam no computador.")
+        a = page(tr("Aparência","Appearance"), tr("Deixe o navegador com a sua cara. As mudanças visuais são aplicadas na hora.","Make the browser yours. Visual changes apply immediately."))
+        p = page(tr("Desempenho","Performance"), tr("Escolha como o Harpye distribui memória, cache e recursos entre as abas.","Control memory, cache and tab resources."))
+        v = page(tr("Privacidade","Privacy"), tr("Controles simples para reduzir rastreamento e decidir quais dados ficam no computador.","Reduce tracking and choose what data stays on this computer."))
 
-        ap = section(a, "Modo de uso")
+        ap = section(a, tr("Modo de uso","Usage mode"))
         C = s.add
-        C(ap, "Perfil", "preset", "combo", [
+        C(ap, tr("Perfil","Profile"), "preset", "combo", [
             ("Econômico", "lite"),
             ("Equilibrado", "balanced"),
             ("Imersivo", "max"),
@@ -547,9 +552,9 @@ class Settings(QDialog):
         s.profile_note.setStyleSheet("color:rgba(128,128,128,230);padding:4px 2px 2px 2px")
         ap.addRow("", s.profile_note)
 
-        ac = section(a, "Cores e transparência")
-        C(ac, "Tema", "theme", "combo", [("Escuro", "dark"), ("Preto AMOLED", "amoled"), ("Claro", "light"), ("Personalizado", "custom")])
-        C(ac, "Cor de destaque", "accent", "color")
+        ac = section(a, tr("Cores e transparência","Color and transparency"))
+        C(ac, tr("Tema","Theme"), "theme", "combo", [("Escuro", "dark"), ("Preto AMOLED", "amoled"), ("Claro", "light"), ("Personalizado", "custom")])
+        C(ac, tr("Cor de destaque","Accent color"), "accent", "color")
         sw = QWidget()
         h = QHBoxLayout(sw)
         h.setContentsMargins(0, 0, 0, 0)
@@ -563,19 +568,19 @@ class Settings(QDialog):
             h.addWidget(b)
         h.addStretch()
         ac.addRow("Cores rápidas", sw)
-        C(ac, "Cor de fundo", "bg", "color")
-        C(ac, "Cor do texto", "fg", "color")
-        C(ac, "Transparência do vidro", "glass", "slider", 0, 60)
-        C(ac, "Arredondamento", "radius", "slider", 2, 24)
+        C(ac, tr("Cor de fundo","Background color"), "bg", "color")
+        C(ac, tr("Cor do texto","Text color"), "fg", "color")
+        C(ac, tr("Transparência do vidro","Glass transparency"), "glass", "slider", 0, 60)
+        C(ac, tr("Arredondamento","Corner radius"), "radius", "slider", 2, 24)
 
-        at = section(a, "Tipografia e detalhes")
-        C(at, "Fonte", "font", "font")
-        C(at, "Tamanho do texto", "fsize", "spin", 8, 20, " pt")
-        C(at, "Barra compacta", "compact", "check")
-        C(at, "Animação ao abrir", "fade", "check")
+        at = section(a, tr("Tipografia e detalhes","Typography and details"))
+        C(at, tr("Fonte","Font"), "font", "font")
+        C(at, tr("Tamanho do texto","Text size"), "fsize", "spin", 8, 20, " pt")
+        C(at, tr("Barra compacta","Compact toolbar"), "compact", "check")
+        C(at, tr("Animação ao abrir","Opening animation"), "fade", "check")
         C(at, "Barra de título Mica (Windows 11)", "mica", "check")
 
-        an = section(a, "Nova aba e janela")
+        an = section(a, tr("Nova aba e janela","New tab and window"))
         C(an, "Efeitos na nova aba", "newtab", "combo", [("Nenhum", 0), ("Suave", 1), ("Aurora animada", 2)])
         C(an, "Logo na nova aba", "logo", "check")
         C(an, "Liquid Glass: janela sem moldura (reiniciar)", "liquid", "check")
@@ -595,12 +600,12 @@ class Settings(QDialog):
         x.clicked.connect(lambda: s.set("bgimg", ""))
         an.addRow("Imagem de fundo", r)
 
-        pr = section(p, "Gerenciamento de abas")
-        C(pr, "Congelar abas inativas após", "freeze", "spin", 5, 600, " s")
+        pr = section(p, tr("Gerenciamento de abas","Tab management"))
+        C(pr, tr("Congelar abas inativas após","Freeze inactive tabs after"), "freeze", "spin", 5, 600, " s")
         C(pr, "Descartar abas após (0 = nunca)", "discard", "spin", 0, 240, " min")
         C(pr, "Cache em disco (0 = automático)", "cache", "spin", 0, 4096, " MB")
-        pg = section(p, "Aceleração gráfica")
-        C(pg, "Aceleração por GPU", "gpu", "check")
+        pg = section(p, tr("Aceleração gráfica","Graphics acceleration"))
+        C(pg, tr("Aceleração por GPU","GPU acceleration"), "gpu", "check")
         C(pg, "Forçar GPU em driver bloqueado (menos seguro)", "gpu_force", "check")
         hint = QLabel("As opções de GPU e cache entram em vigor ao reiniciar o Harpye. Se houver falhas em vídeos ou páginas, volte ao perfil Equilibrado.")
         hint.setWordWrap(True)
@@ -610,10 +615,10 @@ class Settings(QDialog):
         g.clicked.connect(lambda: (win.tab("chrome://gpu"), s.accept()))
         pg.addRow(g)
 
-        pv = section(v, "Proteção e dados")
-        C(pv, "Bloquear rastreadores e anúncios", "block", "check")
-        C(pv, "Bloquear cookies de terceiros", "nocookie3", "check")
-        C(pv, "Salvar histórico de navegação", "savehist", "check")
+        pv = section(v, tr("Proteção e dados","Protection and data"))
+        C(pv, tr("Bloquear rastreadores e anúncios","Block trackers and ads"), "block", "check")
+        C(pv, tr("Bloquear cookies de terceiros","Block third-party cookies"), "nocookie3", "check")
+        C(pv, tr("Salvar histórico de navegação","Save browsing history"), "savehist", "check")
         engine = QLabel(engine_text())
         engine.setWordWrap(True)
         engine.setStyleSheet("color:rgba(128,128,128,220);padding:4px")
@@ -625,7 +630,7 @@ class Settings(QDialog):
         foot = QHBoxLayout()
         sig = QLabel(f"Harpye {__version__}")
         sig.setStyleSheet("color:rgba(128,128,128,170);font-size:11px")
-        close = QPushButton("Concluir")
+        close = QPushButton(tr("Concluir","Done"))
         close.clicked.connect(s.accept)
         foot.addWidget(sig)
         foot.addStretch()
