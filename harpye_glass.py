@@ -24,6 +24,8 @@ if not _logger.handlers:
         _console.setFormatter(logging.Formatter("[Harpye Glass] %(levelname)s %(message)s"))
         _logger.addHandler(_console)
         _logger.setLevel(logging.INFO)
+    except Exception:
+        logging.basicConfig(level=logging.INFO)
 
 # Public DWM / AccentPolicy values. Kept explicit so OS-version fallbacks are auditable.
 DWMWA_USE_IMMERSIVE_DARK_MODE = 20
@@ -36,8 +38,6 @@ DWMWCP_ROUND = 2
 WCA_ACCENT_POLICY = 19
 ACCENT_ENABLE_BLURBEHIND = 3
 ACCENT_ENABLE_ACRYLICBLURBEHIND = 4
-    except Exception:
-        logging.basicConfig(level=logging.INFO)
 
 
 HTML = r"""<!doctype html><meta charset=utf-8><style>
