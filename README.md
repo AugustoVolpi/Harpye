@@ -15,7 +15,7 @@ Harpye is a lightweight, privacy-focused desktop web browser for Windows, built 
 - Permission prompts (deny by default), warnings for risky downloads, Mark-of-the-Web on downloaded files
 - Optional clearing of cookies, cache and history on exit
 - Tab freezing and discarding to keep memory use low
-- Settings panel: Lite / Balanced / Maximum profiles, themes, accent colors, glass transparency, fonts, new-tab effects and background image; performance values remain customizable
+- Settings panel with Econômico, Equilibrado, Imersivo and Personalizado modes. Each profile balances tab suspension, cache and visual effects; colors, transparency, typography, GPU options and privacy controls remain adjustable.
 - Optional *Liquid Glass* interface: frameless window with floating, auto-hiding tab and address bars
 
 ## Run from source
