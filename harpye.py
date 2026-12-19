@@ -321,7 +321,9 @@ class Win(QMainWindow):
 
     def act(s, text, f):
         if UI["language"] == "pt-BR":
-            text = {"New tab":"Nova aba","Private window":"Janela privativa","Bookmark page":"Adicionar aos favoritos","Bookmarks":"Favoritos","History":"Histórico","Downloads":"Downloads","Settings":"Configurações","Developer mode":"Modo desenvolvedor","Clear browsing data now":"Limpar dados de navegação","Reset site permissions":"Redefinir permissões dos sites","Clear on exit":"Limpar ao sair","Cookies & site data":"Cookies e dados dos sites","Cache":"Cache","History":"Histórico"}.get(text, text)
+            base, sep, shortcut = text.partition("\t")
+            base = {"New tab":"Nova aba","Private window":"Janela privativa","Bookmark page":"Adicionar aos favoritos","Bookmarks":"Favoritos","History":"Histórico","Downloads":"Downloads","Settings":"Configurações","Developer mode":"Modo desenvolvedor","Clear browsing data now":"Limpar dados de navegação","Reset site permissions":"Redefinir permissões dos sites","Clear on exit":"Limpar ao sair","Cookies & site data":"Cookies e dados dos sites","Cache":"Cache"}.get(base, base)
+            text = base + (sep + shortcut if sep else "")
         a = QAction(text, s); a.triggered.connect(f); return a
     def cur(s): return s.tabs.currentWidget()
 
