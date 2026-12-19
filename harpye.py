@@ -88,16 +88,16 @@ THEMES = {"dark": ("#0f1115", "#e7e9ee"), "amoled": ("#000000", "#ffffff"), "lig
 PRESETS = {
     "lite": dict(glass=12, radius=12, fade=False, mica=False, newtab=0, compact=True,
                  freeze=20, discard=3, cache=128, gpu=True, gpu_force=False,
-                 liquid_live=False, liquid_refract=False, liquid_acrylic=False),
+                 liquid=False, liquid_live=False, liquid_refract=False, liquid_acrylic=False),
     "balanced": dict(glass=18, radius=16, fade=True, mica=False, newtab=1, compact=False,
                      freeze=30, discard=5, cache=256, gpu=True, gpu_force=False,
-                     liquid_live=False, liquid_refract=False, liquid_acrylic=False),
-    "max": dict(glass=30, radius=20, fade=True, mica=True, newtab=2, compact=False,
+                     liquid=False, liquid_live=False, liquid_refract=False, liquid_acrylic=False),
+    "max": dict(glass=30, radius=22, fade=True, mica=False, newtab=2, compact=False,
                 freeze=60, discard=10, cache=512, gpu=True, gpu_force=False,
-                liquid_live=True, liquid_refract=True, liquid_acrylic=False)
+                liquid=True, liquid_live=True, liquid_refract=True, liquid_acrylic=True)
 }
 UI = dict(preset="lite", theme="dark", accent="#8b7bff", bg="#0f1115", fg="#e7e9ee", font="Segoe UI", fsize=10, logo=True,
-          bgimg="", block=True, nocookie3=True, liquid=False, liquid_auto=True, savehist=True, **PRESETS["lite"])
+          bgimg="", block=True, nocookie3=True, liquid_auto=True, savehist=True, **PRESETS["lite"])
 UI0 = dict(UI)
 UI.update({k: v for k, v in (cfg.get("ui") if isinstance(cfg.get("ui"), dict) else {}).items() if k in UI0})
 
@@ -685,7 +685,7 @@ class Settings(QDialog):
             notes = {
                 "lite": "Reduz efeitos visuais e mantém uma política mais agressiva de suspensão de abas para poupar memória.",
                 "balanced": "Combina aparência refinada com consumo moderado. É o melhor ponto de partida para a maioria das pessoas.",
-                "max": "Prioriza a experiência visual, com efeitos mais ricos e maior tolerância para manter abas prontas. Pode consumir mais recursos.",
+                "max": "Experiência de vidro em tela inteira: janela translúcida, barras flutuantes, refração e efeitos avançados. Usa mais GPU e pode exigir reinício para ativar a moldura transparente.",
                 "custom": "Ajuste cada opção manualmente. Ao mudar uma configuração de um perfil, o Harpye passa automaticamente para Personalizado."
             }
             s.profile_note.setText(notes.get(UI["preset"], notes["custom"]))
