@@ -41,4 +41,12 @@ jobs:
         run: choco install innosetup --yes --no-progress
       - name: Compile the installer
         shell: pwsh
-        run: '& "$env:ProgramFiles(x86)\Inno Setup 6\ISCC.exe" harpye.iss'
+        run: |
+          $candidates = @(
+            "$env:ProgramFiles\Inno Setup 6\ISCC.exe"
+            "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+            "$env:LocalAppData\Programs\Inno Setup 6\ISCC.exe"
+          )
+          $compiler = $candidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+          if (-not $compiler) { throw "Inno Setup compiler ISCC.exe was not found." }
+          & $compiler "harpye.iss"
