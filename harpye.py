@@ -107,7 +107,7 @@ PRESETS = {
                 liquid_live=True, liquid_refract=True, liquid_acrylic=False)
 }
 UI = dict(preset="lite", theme="dark", accent="#8b7bff", bg="#0f1115", fg="#e7e9ee", font="Segoe UI", fsize=10, logo=True,
-          bgimg="", freeze=30, discard=5, cache=256, gpu=True, block=True, nocookie3=True, liquid=False, liquid_live=False, liquid_auto=True, liquid_refract=False, liquid_acrylic=False, savehist=True, gpu_force=False, **PRESETS["lite"])
+          bgimg="", block=True, nocookie3=True, liquid=False, liquid_auto=True, savehist=True, **PRESETS["lite"])
 UI0 = dict(UI)
 UI.update({k: v for k, v in (cfg.get("ui") if isinstance(cfg.get("ui"), dict) else {}).items() if k in UI0})
 
