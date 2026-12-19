@@ -24,6 +24,18 @@ if not _logger.handlers:
         _console.setFormatter(logging.Formatter("[Harpye Glass] %(levelname)s %(message)s"))
         _logger.addHandler(_console)
         _logger.setLevel(logging.INFO)
+
+# Public DWM / AccentPolicy values. Kept explicit so OS-version fallbacks are auditable.
+DWMWA_USE_IMMERSIVE_DARK_MODE = 20
+DWMWA_WINDOW_CORNER_PREFERENCE = 33
+DWMWA_SYSTEMBACKDROP_TYPE = 38
+DWMSBT_MAINWINDOW = 2
+DWMSBT_TRANSIENTWINDOW = 3
+DWMSBT_NONE = 1
+DWMWCP_ROUND = 2
+WCA_ACCENT_POLICY = 19
+ACCENT_ENABLE_BLURBEHIND = 3
+ACCENT_ENABLE_ACRYLICBLURBEHIND = 4
     except Exception:
         logging.basicConfig(level=logging.INFO)
 
@@ -310,7 +322,7 @@ def _set_win32_accent(hwnd, state, gradient_abgr, label):
             ]
         policy = ACCENT_POLICY(int(state), 2, int(gradient_abgr), 0)
         data = WINDOWCOMPOSITIONATTRIBDATA(
-            19, ctypes.cast(ctypes.pointer(policy), ctypes.c_void_p), ctypes.sizeof(policy)
+            WCA_ACCENT_POLICY, ctypes.cast(ctypes.pointer(policy), ctypes.c_void_p), ctypes.sizeof(policy)
         )
         user32 = ctypes.WinDLL("user32", use_last_error=True)
         fn = user32.SetWindowCompositionAttribute
@@ -336,7 +348,7 @@ def apply_windows_backdrop(hwnd, dark=True, window=None, backdrop="main"):
 
     major, minor, build, ubr = _windows_build_info()
     dark = bool(dark)
-    backdrop_type = 2 if backdrop == "main" else 3  # MAINWINDOW=Mica; TRANSIENTWINDOW=Acrylic
+    backdrop_type = DWMSBT_MAINWINDOW if backdrop == "main" else DWMSBT_TRANSIENTWINDOW  # MAINWINDOW=Mica; TRANSIENTWINDOW=Acrylic
     try:
         import ctypes
         from ctypes import wintypes
@@ -358,9 +370,9 @@ def apply_windows_backdrop(hwnd, dark=True, window=None, backdrop="main"):
                     _logger.error("%s failed (HRESULT=0x%08X, build=%d.%d)", name, hr & 0xFFFFFFFF, build, ubr)
                 return ok
 
-            set_dwm(20, 1 if dark else 0, "DWMWA_USE_IMMERSIVE_DARK_MODE")
-            backdrop_ok = set_dwm(38, backdrop_type, "DWMWA_SYSTEMBACKDROP_TYPE")
-            set_dwm(33, 2, "DWMWA_WINDOW_CORNER_PREFERENCE/DWMWCP_ROUND")
+            set_dwm(DWMWA_USE_IMMERSIVE_DARK_MODE, 1 if dark else 0, "DWMWA_USE_IMMERSIVE_DARK_MODE")
+            backdrop_ok = set_dwm(DWMWA_SYSTEMBACKDROP_TYPE, backdrop_type, "DWMWA_SYSTEMBACKDROP_TYPE")
+            set_dwm(DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND, "DWMWA_WINDOW_CORNER_PREFERENCE/DWMWCP_ROUND")
             if backdrop_ok:
                 _logger.info("Native DWM backdrop ACTIVE: %s (type=%d)", "MAINWINDOW/Mica" if backdrop_type == 2 else "TRANSIENTWINDOW/Acrylic", backdrop_type)
                 if window is not None:
@@ -371,14 +383,14 @@ def apply_windows_backdrop(hwnd, dark=True, window=None, backdrop="main"):
         # Windows 10 / unsupported DWM builds: AccentPolicy color uses ABGR, alpha 0x66
         # so the material stays translucent instead of becoming an opaque painted panel.
         accent_abgr = 0x66181818 if dark else 0x66F4F4F4
-        acrylic_state = 4 if build >= 17134 else 3  # ACCENT_ENABLE_ACRYLICBLURBEHIND / BLURBEHIND
+        acrylic_state = ACCENT_ENABLE_ACRYLICBLURBEHIND if build >= 17134 else ACCENT_ENABLE_BLURBEHIND  # ACCENT_ENABLE_ACRYLICBLURBEHIND / BLURBEHIND
         if _set_win32_accent(hwnd, acrylic_state, accent_abgr, "SetWindowCompositionAttribute Acrylic/blur"):
             if window is not None:
                 window._harpye_native_backdrop = ("wca", acrylic_state)
             return True
-        if acrylic_state == 4:
+        if acrylic_state == ACCENT_ENABLE_ACRYLICBLURBEHIND:
             _logger.warning("WCA Acrylic failed; retrying ACCENT_ENABLE_BLURBEHIND.")
-            if _set_win32_accent(hwnd, 3, 0x55181818 if dark else 0x55F4F4F4, "SetWindowCompositionAttribute blur fallback"):
+            if _set_win32_accent(hwnd, ACCENT_ENABLE_BLURBEHIND, 0x55181818 if dark else 0x55F4F4F4, "SetWindowCompositionAttribute blur fallback"):
                 if window is not None:
                     window._harpye_native_backdrop = ("wca", 3)
                 return True
@@ -404,8 +416,8 @@ def remove_windows_backdrop(hwnd, window=None):
         fn = dwm.DwmSetWindowAttribute
         fn.argtypes = [wintypes.HWND, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD]
         fn.restype = ctypes.c_long
-        value = ctypes.c_int(1)  # DWMSBT_NONE
-        hr = int(fn(wintypes.HWND(int(hwnd)), 38, ctypes.byref(value), ctypes.sizeof(value)))
+        value = ctypes.c_int(DWMSBT_NONE)  # DWMSBT_NONE
+        hr = int(fn(wintypes.HWND(int(hwnd)), DWMWA_SYSTEMBACKDROP_TYPE, ctypes.byref(value), ctypes.sizeof(value)))
         dwm_ok = (hr & 0xFFFFFFFF) == 0
         if dwm_ok:
             _logger.info("Reset DWMWA_SYSTEMBACKDROP_TYPE to DWMSBT_NONE (HRESULT=0x%08X)", hr & 0xFFFFFFFF)
