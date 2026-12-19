@@ -3,7 +3,7 @@
 """Harpye - Liquid Glass chrome: transparent HTML/CSS overlay (tabs + address bar) floating over the page.
 A web view cannot blur ANOTHER web view, so the strip of page under the bars is snapshotted (Qt grab) and
 fed to the overlay as its backdrop; backdrop-filter + SVG displacement then refract/blur that snapshot."""
-import json
+import json, time
 from urllib.parse import parse_qs
 from PyQt6.QtCore import Qt, QTimer, QRect, QBuffer, QByteArray, QIODevice, QUrl
 from PyQt6.QtGui import QColor
