@@ -121,6 +121,19 @@ def tx(pt, en):
     """Translate visible browser chrome and dialogs using the active UI language."""
     return en if UI["language"] == "en" else pt
 
+ACTION_PT = {
+    "New tab": "Nova aba", "Private window": "Janela privativa",
+    "Bookmark page": "Adicionar aos favoritos", "Bookmarks": "Favoritos",
+    "History": "Histórico", "Settings": "Configurações",
+    "Developer mode": "Modo desenvolvedor",
+    "Clear browsing data now": "Limpar dados de navegação",
+    "Reset site permissions": "Redefinir permissões dos sites",
+}
+
+def localized_action_text(source):
+    base, sep, shortcut = source.partition("\\t")
+    return tx(ACTION_PT.get(base, base), base) + (sep + shortcut if sep else "")
+
 def sub(t):                       # fill @TOKENS@ in the stylesheet / new-tab CSS from the current settings
     c, a, g = QColor(UI["bg"]), QColor(UI["accent"]), UI["glass"]
     d = {"@BG@": UI["bg"], "@FG@": UI["fg"], "@A@": UI["accent"], "@AR@": f"{a.red()},{a.green()},{a.blue()}",
@@ -150,6 +163,29 @@ def apply_ui():
             acrylic(w)
         else:
             mica(w, UI["mica"])
+        # Re-translate already-created widgets/actions immediately when the language changes.
+        if hasattr(w, "bar"):
+            w.bar.setPlaceholderText(tx("Pesquisar no Google ou digitar URL", "Search Google or type a URL"))
+        if hasattr(w, "find"):
+            w.find.setPlaceholderText(tx("Localizar na página", "Find in page"))
+        w.setWindowTitle("Harpye" + (f" - {tx('Privativa', 'Private')}" if getattr(w, "private", False) else ""))
+        for action in w.findChildren(QAction):
+            source = action.property("harpye_source_text")
+            if source:
+                action.setText(localized_action_text(str(source)))
+        exit_menu = getattr(w, "clear_exit_menu", None)
+        if exit_menu:
+            exit_menu.menuAction().setText(tx("Limpar ao sair", "Clear on exit"))
+            for action in exit_menu.actions():
+                pt = action.property("harpye_pt_text")
+                en = action.property("harpye_en_text")
+                if pt is not None and en is not None:
+                    action.setText(tx(str(pt), str(en)))
+        if hasattr(w, "tabs"):
+            for index in range(w.tabs.count()):
+                view = w.tabs.widget(index)
+                if view and not view.title():
+                    w.tabs.setTabText(index, tx("Nova aba", "New tab"))
     cfg["ui"] = UI
 
 DB = sqlite3.connect(HOME / "harpye.db")
@@ -309,8 +345,11 @@ class Win(QMainWindow):
         m.addSeparator()
         m.addAction(s.act("Reset site permissions", lambda: [p.reset() for p in s.prof.listAllPermissions()]))
         sub = m.addMenu(tx("Limpar ao sair", "Clear on exit")); sub.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
-        for k, n in (("cookies", tx("Cookies e dados dos sites", "Cookies & site data")), ("cache", "Cache"), ("history", tx("Histórico", "History"))):
-            a = sub.addAction(n); a.setCheckable(True); a.setChecked(k in cfg["exit"])
+        s.clear_exit_menu = sub
+        for k, pt_label, en_label in (("cookies", "Cookies e dados dos sites", "Cookies & site data"), ("cache", "Cache", "Cache"), ("history", "Histórico", "History")):
+            a = sub.addAction(tx(pt_label, en_label))
+            a.setProperty("harpye_pt_text", pt_label); a.setProperty("harpye_en_text", en_label)
+            a.setCheckable(True); a.setChecked(k in cfg["exit"])
             a.toggled.connect(lambda on, k=k: (cfg.update(exit=sorted(set(cfg["exit"]) ^ {k})), save()))
         s.find = QLineEdit(placeholderText=tx("Localizar na página", "Find in page")); s.find.hide(); s.statusBar().addPermanentWidget(s.find)
         s.find.textChanged.connect(lambda x: s.cur().findText(x)); s.find.returnPressed.connect(lambda: s.cur().findText(s.find.text()))
@@ -331,11 +370,10 @@ class Win(QMainWindow):
             s.grip = QSizeGrip(c); s.grip.resize(16, 16); s.grip.setAttribute(top)       # resize handle (frameless window)   # freeze idle tabs, discard long-idle ones
 
     def act(s, text, f):
-        if UI["language"] == "pt-BR":
-            base, sep, shortcut = text.partition("\t")
-            base = {"New tab":"Nova aba","Private window":"Janela privativa","Bookmark page":"Adicionar aos favoritos","Bookmarks":"Favoritos","History":"Histórico","Downloads":"Downloads","Settings":"Configurações","Developer mode":"Modo desenvolvedor","Clear browsing data now":"Limpar dados de navegação","Reset site permissions":"Redefinir permissões dos sites","Clear on exit":"Limpar ao sair","Cookies & site data":"Cookies e dados dos sites","Cache":"Cache"}.get(base, base)
-            text = base + (sep + shortcut if sep else "")
-        a = QAction(text, s); a.triggered.connect(f); return a
+        a = QAction(localized_action_text(text), s)
+        a.setProperty("harpye_source_text", text)
+        a.triggered.connect(f)
+        return a
     def cur(s): return s.tabs.currentWidget()
 
     def sync_glass_z_order(s):
