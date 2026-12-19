@@ -3,13 +3,27 @@
 """Harpye - Liquid Glass chrome: transparent HTML/CSS overlay (tabs + address bar) floating over the page.
 A web view cannot blur ANOTHER web view, so the strip of page under the bars is snapshotted (Qt grab) and
 fed to the overlay as its backdrop; backdrop-filter + SVG displacement then refract/blur that snapshot."""
-import json, time, sys
+import json, time, sys, logging
+from pathlib import Path
 from urllib.parse import parse_qs
 from PyQt6.QtCore import Qt, QTimer, QRect, QRectF, QPointF, QBuffer, QByteArray, QIODevice, QUrl
 from PyQt6.QtGui import QColor, QPainter, QPen, QBrush, QLinearGradient, QRadialGradient, QPainterPath
 from PyQt6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile
 from PyQt6.QtWebEngineWidgets import QWebEngineView
 from PyQt6.QtWidgets import QWidget
+
+_logger = logging.getLogger("harpye.glass")
+if not _logger.handlers:
+    try:
+        _log_dir = Path.home() / ".harpye"
+        _log_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+        _handler = logging.FileHandler(_log_dir / "glass.log", encoding="utf-8")
+        _handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
+        _logger.addHandler(_handler)
+        _logger.setLevel(logging.INFO)
+    except Exception:
+        logging.basicConfig(level=logging.INFO)
+
 
 HTML = r"""<!doctype html><meta charset=utf-8><style>
 :root{
@@ -45,11 +59,13 @@ body.hid #hot::after{opacity:1}
 /* O QPainter do GlassCanvas desenha base, reflexos e bordas.
    Aqui o HTML só faz blur/saturação do snapshot da página, sem placa opaca. */
 .g{position:relative;isolation:isolate;overflow:hidden;border-radius:var(--radius);
-  background:transparent;
+  background:linear-gradient(145deg,rgba(255,255,255,.105),rgba(255,255,255,.035) 46%,rgba(0,0,0,.055));
+  border:1px solid rgba(255,255,255,.19);
   -webkit-backdrop-filter:blur(24px) saturate(180%) brightness(1.1);
   backdrop-filter:blur(24px) saturate(180%) brightness(1.1);
-  box-shadow:none;transform:translateZ(0);
-  transition:filter .35s ease}
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.20),inset 0 -1px 0 rgba(0,0,0,.12),0 12px 32px rgba(0,0,0,.16);
+  transform:translateZ(0);transition:filter .35s ease}
+body.bright .g{background:linear-gradient(145deg,rgba(255,255,255,.38),rgba(255,255,255,.15) 46%,rgba(0,0,0,.035));border-color:rgba(255,255,255,.55);box-shadow:inset 0 1px 0 rgba(255,255,255,.72),inset 0 -1px 0 rgba(0,0,0,.06),0 12px 32px rgba(0,0,0,.10)}
 .g::before,.g::after{display:none!important;content:none!important}
 .g{animation:glass-arrive .72s cubic-bezier(.2,.8,.2,1) both}
 #r1{animation-delay:.02s}#r2{animation-delay:.09s}
@@ -212,27 +228,58 @@ class GlassCanvas(QWidget):
 
 
 def apply_windows_backdrop(hwnd, dark=True, window=None):
-    """Apply live Windows Acrylic using the PyQt6 composition wrapper; fall back to Mica/DWM."""
+    """Apply verified Win32 Acrylic, then DWM Mica, then legacy blur; log every fallback."""
     if sys.platform != "win32" or not hwnd:
+        _logger.info("Native backdrop skipped (platform=%s, hwnd=%r)", sys.platform, hwnd)
         return False
     try:
+        import ctypes
+        from ctypes import wintypes
         from qframelesswindow.windows.window_effect import WindowsWindowEffect
+        from qframelesswindow.windows.c_structures import (
+            ACCENT_POLICY, ACCENT_STATE, WINDOWCOMPOSITIONATTRIB,
+            WINDOWCOMPOSITIONATTRIBDATA,
+        )
         effect = WindowsWindowEffect(window)
-        tint = "18181818" if dark else "F4F4F425"
-        effect.setAcrylicEffect(hwnd, gradientColor=tint, enableShadow=True)
-        if window is not None: window._harpye_window_effect = effect
-        return True
+        fn = effect.SetWindowCompositionAttribute
+        fn.argtypes = [wintypes.HWND, ctypes.POINTER(WINDOWCOMPOSITIONATTRIBDATA)]
+        fn.restype = wintypes.BOOL
+        policy = ACCENT_POLICY()
+        policy.AccentState = ACCENT_STATE.ACCENT_ENABLE_ACRYLICBLURBEHIND.value
+        policy.AccentFlags = 0x20 | 0x40 | 0x80 | 0x100
+        rgba = "18181818" if dark else "F4F4F425"
+        policy.GradientColor = int("".join(rgba[i:i+2] for i in range(6, -1, -2)), 16)
+        policy.AnimationId = 0
+        data = WINDOWCOMPOSITIONATTRIBDATA()
+        data.Attribute = WINDOWCOMPOSITIONATTRIB.WCA_ACCENT_POLICY.value
+        data.Data = ctypes.pointer(policy)
+        data.SizeOfData = ctypes.sizeof(policy)
+        if fn(wintypes.HWND(hwnd), ctypes.byref(data)):
+            _logger.info("Acrylic enabled via SetWindowCompositionAttribute (build=%s)", sys.getwindowsversion().build)
+            if window is not None:
+                window._harpye_window_effect = effect
+            return True
+        _logger.warning("Acrylic API returned FALSE (winerror=%s); trying DWM Mica", ctypes.get_last_error())
     except Exception:
-        pass
+        _logger.exception("Acrylic wrapper initialization failed; trying native DWM Mica")
     try:
-        from qframelesswindow.windows.window_effect import WindowsWindowEffect
-        effect = WindowsWindowEffect(window)
-        effect.setMicaEffect(hwnd, isDarkMode=bool(dark), isAlt=True)
-        if window is not None: window._harpye_window_effect = effect
-        return True
+        import ctypes
+        from ctypes import wintypes
+        dwm = ctypes.WinDLL("dwmapi", use_last_error=True)
+        hwnd_t = wintypes.HWND(hwnd)
+        dark_value, backdrop = ctypes.c_int(1 if dark else 0), ctypes.c_int(2)
+        hr_dark = dwm.DwmSetWindowAttribute(hwnd_t, 20, ctypes.byref(dark_value), ctypes.sizeof(dark_value))
+        hr_backdrop = dwm.DwmSetWindowAttribute(hwnd_t, 38, ctypes.byref(backdrop), ctypes.sizeof(backdrop))
+        class MARGINS(ctypes.Structure):
+            _fields_ = [("left", ctypes.c_int), ("right", ctypes.c_int), ("top", ctypes.c_int), ("bottom", ctypes.c_int)]
+        margins = MARGINS(-1, -1, -1, -1)
+        dwm.DwmExtendFrameIntoClientArea(hwnd_t, ctypes.byref(margins))
+        if hr_backdrop == 0:
+            _logger.warning("Acrylic unavailable; DWM Mica enabled (dark_status=%s)", hr_dark)
+            return True
+        _logger.warning("DWM Mica failed (HRESULT=0x%08X); trying legacy blur", hr_backdrop & 0xFFFFFFFF)
     except Exception:
-        pass
-    # Last-resort native fallback if the optional wrapper cannot initialize.
+        _logger.exception("DWM Mica fallback failed; trying legacy blur")
     try:
         import ctypes
         from ctypes import wintypes
@@ -243,13 +290,19 @@ def apply_windows_backdrop(hwnd, dark=True, window=None):
         class WINDOWCOMPOSITIONATTRIBDATA(ctypes.Structure):
             _fields_ = [("Attribute", ctypes.c_int), ("Data", ctypes.c_void_p),
                         ("SizeOfData", ctypes.c_size_t)]
-        policy = ACCENT_POLICY(4, 2, 0x14181818 if dark else 0x14F4F4F4, 0)
+        policy = ACCENT_POLICY(3, 2, 0x14181818 if dark else 0x14F4F4F4, 0)
         data = WINDOWCOMPOSITIONATTRIBDATA(19, ctypes.cast(ctypes.pointer(policy), ctypes.c_void_p), ctypes.sizeof(policy))
         fn = user32.SetWindowCompositionAttribute
         fn.argtypes = [wintypes.HWND, ctypes.POINTER(WINDOWCOMPOSITIONATTRIBDATA)]
         fn.restype = wintypes.BOOL
-        return bool(fn(wintypes.HWND(hwnd), ctypes.byref(data)))
+        ok = bool(fn(wintypes.HWND(hwnd), ctypes.byref(data)))
+        if ok:
+            _logger.warning("Using legacy DWM blur; Acrylic and Mica were unavailable")
+        else:
+            _logger.error("All native backdrop methods failed (winerror=%s)", ctypes.get_last_error())
+        return ok
     except Exception:
+        _logger.exception("All native backdrop methods failed; translucent QSS fallback remains active")
         return False
 
 

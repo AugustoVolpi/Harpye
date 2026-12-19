@@ -5,7 +5,7 @@
 
 Usage: python harpye.py [--bench]
 """
-__version__ = "1.3.1"
+__version__ = "1.3.2"
 __author__ = "Augusto Volpi"
 import os, sys, re, json, time, shutil, sqlite3
 from pathlib import Path
@@ -32,7 +32,7 @@ from PyQt6.QtSvg import QSvgRenderer
 from PyQt6.QtWidgets import (QApplication, QMainWindow, QToolBar, QLineEdit, QTabWidget, QToolButton, QMenu, QLabel,
                              QMessageBox, QDialog, QVBoxLayout, QListWidget, QListWidgetItem, QProgressBar, QWidget, QSizeGrip, QFormLayout, QComboBox,
                              QCheckBox, QSlider, QSpinBox, QFontComboBox, QPushButton, QColorDialog, QFileDialog,
-                             QHBoxLayout, QGraphicsOpacityEffect, QGroupBox, QScrollArea, QFrame)
+                             QHBoxLayout, QGraphicsOpacityEffect, QGroupBox, QScrollArea, QFrame, QSizePolicy)
 from PyQt6.QtWebEngineCore import (QWebEngineProfile, QWebEnginePage, QWebEngineSettings,
                                    QWebEngineUrlRequestInterceptor, QWebEngineUrlRequestInfo)
 from PyQt6.QtWebEngineWidgets import QWebEngineView
@@ -269,6 +269,7 @@ class Win(QMainWindow):
         plus = QToolButton(text="+"); plus.clicked.connect(lambda: s.tab()); s.tabs.setCornerWidget(plus, Qt.Corner.TopLeftCorner)
         s.tabs.tabBar().setExpanding(False); s.tabs.tabBar().setDrawBase(False)
         s.tabs.tabCloseRequested.connect(s.close_tab); s.tabs.currentChanged.connect(s.switched)
+        s.tabs.tabBar().tabMoved.connect(lambda *_: QTimer.singleShot(0, s.sync_glass_z_order) if s.glassy else None)
         tb = s.tb = QToolBar(); tb.setMovable(False); tb.setContextMenuPolicy(Qt.ContextMenuPolicy.PreventContextMenu); s.addToolBar(tb)
         for g, f in (("←", lambda: s.cur().back()), ("→", lambda: s.cur().forward()),
                      ("⟳", lambda: s.cur().reload())): tb.addAction(s.act(g, f))
@@ -343,6 +344,10 @@ class Win(QMainWindow):
 
     def showEvent(s, event):
         super().showEvent(event)
+        if s.glassy: QTimer.singleShot(0, s.sync_glass_z_order)
+
+    def resizeEvent(s, event):
+        super().resizeEvent(event)
         if s.glassy: QTimer.singleShot(0, s.sync_glass_z_order)
 
     def tab(s, url=None):
@@ -530,34 +535,64 @@ class Settings(QDialog):
 
     def __init__(s, win):
         super().__init__(win)
-        s.setWindowTitle("Configurações do Harpye")
-        s.resize(720, 690)
-        s.setMinimumSize(620, 580)
+        s.setObjectName("SettingsDialog")
+        s.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        s.setWindowTitle(s.tr("Configurações do Harpye", "Harpye Settings"))
+        s.resize(740, 700)
+        s.setMinimumSize(540, 480)
+        s.setStyleSheet(sub(sub(QSS) + """
+            QDialog#SettingsDialog { background: rgba(12,14,20,72); color: @FG@; }
+            QDialog#SettingsDialog QGroupBox { background: rgba(255,255,255,9); border: 1px solid rgba(255,255,255,34); border-radius: 16px; margin-top: 12px; padding: 14px 10px 10px; }
+            QDialog#SettingsDialog QGroupBox::title { subcontrol-origin: margin; left: 14px; padding: 0 7px; }
+            QDialog#SettingsDialog QTabWidget::pane { background: rgba(255,255,255,8); border: 1px solid rgba(255,255,255,30); border-radius: 16px; }
+            QDialog#SettingsDialog QTabBar::tab { min-width: 0; padding: 8px 13px; border-radius: 12px; }
+            QDialog#SettingsDialog QLineEdit, QDialog#SettingsDialog QComboBox, QDialog#SettingsDialog QSpinBox, QDialog#SettingsDialog QFontComboBox { min-height: 22px; background: rgba(255,255,255,10); border: 1px solid rgba(255,255,255,38); border-radius: 11px; padding: 6px 10px; }
+            QDialog#SettingsDialog QPushButton { min-height: 24px; background: rgba(255,255,255,11); border: 1px solid rgba(255,255,255,40); border-radius: 12px; padding: 7px 14px; }
+            QDialog#SettingsDialog QPushButton:hover { background: rgba(255,255,255,23); border-color: rgba(255,255,255,90); }
+            QDialog#SettingsDialog QScrollArea, QDialog#SettingsDialog QScrollArea > QWidget > QWidget { background: transparent; border: 0; }
+            QDialog#SettingsDialog QScrollBar:vertical { width: 8px; background: transparent; margin: 4px 1px; }
+            QDialog#SettingsDialog QScrollBar::handle:vertical { background: rgba(255,255,255,72); border-radius: 4px; min-height: 24px; }
+            QDialog#SettingsDialog QScrollBar:horizontal { height: 0; }
+        """))
         s.ctl = {}
 
         tabs = QTabWidget()
+        tabs.setDocumentMode(True)
+        tabs.setUsesScrollButtons(True)
+        tabs.setMinimumWidth(0)
+        tabs.tabBar().setExpanding(False)
         lay = QVBoxLayout(s)
         lay.setContentsMargins(18, 18, 18, 14)
         lay.setSpacing(12)
         lay.addWidget(tabs)
 
         def tr(pt, en): return en if UI["language"] == "en" else pt
+        s.tr = tr
         def page(name, intro):
             root = QWidget()
+            root.setMinimumWidth(0)
+            root.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
             outer = QVBoxLayout(root)
-            outer.setContentsMargins(12, 12, 12, 12)
-            outer.setSpacing(10)
+            outer.setContentsMargins(8, 8, 8, 8)
+            outer.setSpacing(8)
             note = QLabel(intro)
             note.setWordWrap(True)
+            note.setMinimumWidth(0)
+            note.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
             note.setStyleSheet("color:rgba(128,128,128,220);padding:2px 2px 8px 2px")
             outer.addWidget(note)
             scroll = QScrollArea()
             scroll.setWidgetResizable(True)
             scroll.setFrameShape(QFrame.Shape.NoFrame)
+            scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+            scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+            scroll.setMinimumWidth(0)
             content = QWidget()
+            content.setMinimumWidth(0)
+            content.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
             stack = QVBoxLayout(content)
             stack.setContentsMargins(2, 2, 8, 8)
-            stack.setSpacing(12)
+            stack.setSpacing(10)
             scroll.setWidget(content)
             outer.addWidget(scroll)
             tabs.addTab(root, name)
@@ -565,10 +600,16 @@ class Settings(QDialog):
 
         def section(stack, title):
             group = QGroupBox(title)
+            group.setMinimumWidth(0)
+            group.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
             form = QFormLayout(group)
-            form.setContentsMargins(14, 16, 14, 12)
-            form.setHorizontalSpacing(18)
+            form.setContentsMargins(12, 16, 12, 12)
+            form.setHorizontalSpacing(12)
             form.setVerticalSpacing(10)
+            form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
+            form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
+            form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+            form.setFormAlignment(Qt.AlignmentFlag.AlignTop)
             stack.addWidget(group)
             return form
 
@@ -604,7 +645,7 @@ class Settings(QDialog):
             b.clicked.connect(lambda _, c=c: s.set("accent", c))
             h.addWidget(b)
         h.addStretch()
-        ac.addRow("Cores rápidas", sw)
+        ac.addRow(tr("Cores rápidas","Quick colors"), sw)
         C(ac, tr("Cor de fundo","Background color"), "bg", "color")
         C(ac, tr("Cor do texto","Text color"), "fg", "color")
         C(ac, tr("Desfoque do vidro","Glass blur"), "glass", "slider", 0, 60)
@@ -618,40 +659,40 @@ class Settings(QDialog):
         C(at, tr("Tamanho do texto","Text size"), "fsize", "spin", 8, 20, " pt")
         C(at, tr("Barra compacta","Compact toolbar"), "compact", "check")
         C(at, tr("Animação ao abrir","Opening animation"), "fade", "check")
-        C(at, "Barra de título Mica (Windows 11)", "mica", "check")
+        C(at, tr("Barra de título Mica (Windows 11)","Mica title bar (Windows 11)"), "mica", "check")
 
         an = section(a, tr("Nova aba e janela","New tab and window"))
-        C(an, "Efeitos na nova aba", "newtab", "combo", [("Nenhum", 0), ("Suave", 1), ("Aurora animada", 2)])
-        C(an, "Logo na nova aba", "logo", "check")
-        C(an, "Liquid Glass: janela sem moldura (reiniciar)", "liquid", "check")
-        C(an, "Liquid Glass: vidro ao vivo (usa mais CPU)", "liquid_live", "check")
-        C(an, "Liquid Glass: ocultar barras automaticamente", "liquid_auto", "check")
-        C(an, "Liquid Glass: refração SVG nas bordas (mais pesado)", "liquid_refract", "check")
-        C(an, "Liquid Glass: Fundo translúcido do Windows (reiniciar)", "liquid_acrylic", "check")
+        C(an, tr("Efeitos na nova aba","New tab effects"), "newtab", "combo", [(tr("Nenhum","None"), 0), (tr("Suave","Subtle"), 1), (tr("Aurora animada","Animated aurora"), 2)])
+        C(an, tr("Logo na nova aba","Logo on new tab"), "logo", "check")
+        C(an, tr("Liquid Glass: janela sem moldura (reiniciar)","Liquid Glass: frameless window (restart)"), "liquid", "check")
+        C(an, tr("Liquid Glass: vidro ao vivo (usa mais CPU)","Liquid Glass: live glass (uses more CPU)"), "liquid_live", "check")
+        C(an, tr("Liquid Glass: ocultar barras automaticamente","Liquid Glass: auto-hide bars"), "liquid_auto", "check")
+        C(an, tr("Liquid Glass: refração SVG nas bordas (mais pesado)","Liquid Glass: SVG edge refraction (heavier)"), "liquid_refract", "check")
+        C(an, tr("Liquid Glass: Fundo translúcido do Windows (reiniciar)","Liquid Glass: Windows translucent backdrop (restart)"), "liquid_acrylic", "check")
         r = QWidget()
         h = QHBoxLayout(r)
         h.setContentsMargins(0, 0, 0, 0)
-        b, x = QPushButton("Escolher imagem…"), QPushButton("Remover")
+        b, x = QPushButton(tr("Escolher imagem…","Choose image…")), QPushButton(tr("Remover","Remove"))
         h.addWidget(b)
         h.addWidget(x)
         h.addStretch()
         b.clicked.connect(lambda: (lambda f: f and s.set("bgimg", f))(
-            QFileDialog.getOpenFileName(s, "Imagem de fundo", "", "Imagens (*.png *.jpg *.jpeg *.webp)")[0]))
+            QFileDialog.getOpenFileName(s, tr("Imagem de fundo","Background image"), "", "Imagens (*.png *.jpg *.jpeg *.webp)")[0]))
         x.clicked.connect(lambda: s.set("bgimg", ""))
-        an.addRow("Imagem de fundo", r)
+        an.addRow(tr("Imagem de fundo","Background image"), r)
 
         pr = section(p, tr("Gerenciamento de abas","Tab management"))
         C(pr, tr("Congelar abas inativas após","Freeze inactive tabs after"), "freeze", "spin", 5, 600, " s")
-        C(pr, "Descartar abas após (0 = nunca)", "discard", "spin", 0, 240, " min")
-        C(pr, "Cache em disco (0 = automático)", "cache", "spin", 0, 4096, " MB")
+        C(pr, tr("Descartar abas após (0 = nunca)","Discard tabs after (0 = never)"), "discard", "spin", 0, 240, " min")
+        C(pr, tr("Cache em disco (0 = automático)","Disk cache (0 = automatic)"), "cache", "spin", 0, 4096, " MB")
         pg = section(p, tr("Aceleração gráfica","Graphics acceleration"))
         C(pg, tr("Aceleração por GPU","GPU acceleration"), "gpu", "check")
-        C(pg, "Forçar GPU em driver bloqueado (menos seguro)", "gpu_force", "check")
-        hint = QLabel("As opções de GPU e cache entram em vigor ao reiniciar o Harpye. Se houver falhas em vídeos ou páginas, volte ao perfil Equilibrado.")
+        C(pg, tr("Forçar GPU em driver bloqueado (menos seguro)","Force GPU on blocked driver (less safe)"), "gpu_force", "check")
+        hint = QLabel(tr("As opções de GPU e cache entram em vigor ao reiniciar o Harpye. Se houver falhas em vídeos ou páginas, volte ao perfil Equilibrado.","GPU and cache options take effect after restarting Harpye. If video or page rendering fails, switch back to Balanced."))
         hint.setWordWrap(True)
         hint.setStyleSheet("color:rgba(128,128,128,220);padding:4px")
         pg.addRow(hint)
-        g = QPushButton("Ver diagnóstico gráfico")
+        g = QPushButton(tr("Ver diagnóstico gráfico","View graphics diagnostics"))
         g.clicked.connect(lambda: (win.tab("chrome://gpu"), s.accept()))
         pg.addRow(g)
 
@@ -662,7 +703,7 @@ class Settings(QDialog):
         engine = QLabel(engine_text())
         engine.setWordWrap(True)
         engine.setStyleSheet("color:rgba(128,128,128,220);padding:4px")
-        pv.addRow("Motor do navegador", engine)
+        pv.addRow(tr("Motor do navegador","Browser engine"), engine)
 
         for stack in (a, p, v):
             stack.addStretch(1)
@@ -670,7 +711,7 @@ class Settings(QDialog):
         foot = QHBoxLayout()
         sig = QLabel(f"Harpye {__version__}")
         sig.setStyleSheet("color:rgba(128,128,128,170);font-size:11px")
-        close = QPushButton(tr("Concluir","Done"))
+        close = QPushButton(tr(tr("Concluir","Done"),"Done"))
         close.clicked.connect(s.accept)
         foot.addWidget(sig)
         foot.addStretch()
@@ -678,6 +719,16 @@ class Settings(QDialog):
         lay.addLayout(foot)
         s.finished.connect(lambda: save())
         s.load()
+
+    def showEvent(s, event):
+        super().showEvent(event)
+        if sys.platform == "win32":
+            ok = apply_windows_backdrop(int(s.winId()), QColor(UI["bg"]).lightness() < 140, window=s)
+            if not ok:
+                print("[Harpye] Settings backdrop unavailable; using translucent QSS surface.", file=sys.stderr)
+
+    def tr(s, pt, en):
+        return en if UI["language"] == "en" else pt
 
     def add(s, f, label, key, kind, *a):
         if kind == "combo":
@@ -709,12 +760,19 @@ class Settings(QDialog):
             w.clicked.connect(lambda: (lambda c: c.isValid() and s.set(key, c.name()))(QColorDialog.getColor(QColor(UI[key]), s)))
         if sig:
             sig.connect(lambda *_: s.set(key, get()))
+        w.setMinimumWidth(0)
+        w.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        label_widget = QLabel(label)
+        label_widget.setWordWrap(True)
+        label_widget.setMinimumWidth(0)
+        label_widget.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         s.ctl[key] = (w, put)
-        f.addRow(label, w)
+        f.addRow(label_widget, w)
 
     def set(s, k, v):
         if UI.get(k) == v:
             return
+        previous_language = UI.get("language")
         UI[k] = v
         if k == "preset" and v in PRESETS:
             UI.update(PRESETS[v])
@@ -726,6 +784,9 @@ class Settings(QDialog):
             UI["theme"] = "custom"
         s.load()
         apply_ui()
+        if k == "language" and previous_language != v:
+            QTimer.singleShot(0, s.accept)
+            QTimer.singleShot(180, win.open_settings)
 
     def load(s):
         for k, (w, put) in s.ctl.items():
@@ -734,10 +795,10 @@ class Settings(QDialog):
             w.blockSignals(False)
         if hasattr(s, "profile_note"):
             notes = {
-                "lite": "Reduz efeitos visuais e mantém uma política mais agressiva de suspensão de abas para poupar memória.",
-                "balanced": "Combina aparência refinada com consumo moderado. É o melhor ponto de partida para a maioria das pessoas.",
-                "max": "Experiência de vidro em tela inteira: janela translúcida, barras flutuantes, refração e efeitos avançados. Usa mais GPU e pode exigir reinício para ativar a moldura transparente.",
-                "custom": "Ajuste cada opção manualmente. Ao mudar uma configuração de um perfil, o Harpye passa automaticamente para Personalizado."
+                "lite": s.tr("Reduz efeitos visuais e mantém uma política mais agressiva de suspensão de abas para poupar memória.", "Reduces visual effects and suspends inactive tabs more aggressively to save memory."),
+                "balanced": s.tr("Combina aparência refinada com consumo moderado. É o melhor ponto de partida para a maioria das pessoas.", "Balances a refined appearance with moderate resource use. A good starting point for most people."),
+                "max": s.tr("Experiência de vidro em tela inteira: janela translúcida, barras flutuantes, refração e efeitos avançados. Usa mais GPU e pode exigir reinício para ativar a moldura transparente.", "Full glass experience: translucent window, floating bars, refraction and advanced effects. Uses more GPU and may require a restart to enable the transparent frame."),
+                "custom": s.tr("Ajuste cada opção manualmente. Ao mudar uma configuração de um perfil, o Harpye passa automaticamente para Personalizado.", "Adjust each option manually. Changing a profile setting switches the profile to Custom.")
             }
             s.profile_note.setText(notes.get(UI["preset"], notes["custom"]))
 

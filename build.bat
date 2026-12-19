@@ -18,7 +18,7 @@ if errorlevel 1 goto fail
 python make_icon.py
 if errorlevel 1 goto fail
 rem onedir (not onefile): onefile unpacks to a temp folder on every launch and would slow startup
-pyinstaller --noconfirm --clean --windowed --name Harpye --icon harpye.ico --collect-all qframelesswindow --collect-all win32com harpye.py
+pyinstaller --noconfirm --clean --windowed --name Harpye --icon harpye.ico --collect-all qframelesswindow --collect-all win32com --hidden-import win32comext.shell.shellcon --hidden-import win32print --hidden-import win32gui --hidden-import win32api --hidden-import win32con harpye.py
 if errorlevel 1 goto fail
 echo.
 echo Portable app: dist\Harpye\Harpye.exe
