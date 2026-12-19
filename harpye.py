@@ -32,7 +32,7 @@ from PyQt6.QtSvg import QSvgRenderer
 from PyQt6.QtWidgets import (QApplication, QMainWindow, QToolBar, QLineEdit, QTabWidget, QToolButton, QMenu, QLabel,
                              QMessageBox, QDialog, QVBoxLayout, QListWidget, QListWidgetItem, QProgressBar, QWidget, QSizeGrip, QFormLayout, QComboBox,
                              QCheckBox, QSlider, QSpinBox, QFontComboBox, QPushButton, QColorDialog, QFileDialog,
-                             QHBoxLayout, QGraphicsOpacityEffect, QGroupBox, QScrollArea)
+                             QHBoxLayout, QGraphicsOpacityEffect, QGroupBox, QScrollArea, QFrame)
 from PyQt6.QtWebEngineCore import (QWebEngineProfile, QWebEnginePage, QWebEngineSettings,
                                    QWebEngineUrlRequestInterceptor, QWebEngineUrlRequestInfo)
 from PyQt6.QtWebEngineWidgets import QWebEngineView
@@ -66,7 +66,7 @@ QProgressBar{border:0;background:transparent;min-height:2px;max-height:2px}QProg
 QMenu{background:@BG@;color:@FG@;border:1px solid rgba(@W@,@GH@);border-radius:@R2@px;padding:6px}QMenu::item{padding:7px 22px;border-radius:@R2@px}QMenu::item:selected{background:rgba(@AR@,90)}
 QListWidget{background:@BG@;color:@FG@;border:0}
 QSlider::groove:horizontal{height:4px;background:rgba(@W@,50);border-radius:2px}QSlider::sub-page:horizontal{background:@A@;border-radius:2px}QSlider::handle:horizontal{background:@A@;width:14px;margin:-6px 0;border-radius:7px}
-QCheckBox::indicator{width:16px;height:16px;border-radius:5px;border:1px solid rgba(@W@,120);background:rgba(@W@,@G@)}QCheckBox::indicator:checked{background:@A@;border-color:@A@}"""
+QCheckBox::indicator{width:16px;height:16px;border-radius:5px;border:1px solid rgba(@W@,120);background:rgba(@W@,@G@)}QCheckBox::indicator:checked{background:@A@;border-color:@A@}\nQGroupBox{border:1px solid rgba(@W@,@GH@);border-radius:@R@px;margin-top:10px;padding:12px 10px 10px;color:@FG@;font-weight:600}QGroupBox::title{subcontrol-origin:margin;left:12px;padding:0 6px}\nQTabWidget::pane{border:1px solid rgba(@W@,@GH@);border-radius:@R@px}QScrollArea{background:transparent}"""
 # Built-in tracker/ad blocklist; add more domains (one per line) to ~/.harpye/blocklist.txt
 BLOCK = set("""doubleclick.net googlesyndication.com googleadservices.com google-analytics.com googletagmanager.com
 googletagservices.com adservice.google.com connect.facebook.net scorecardresearch.com quantserve.com adnxs.com criteo.com
@@ -505,7 +505,7 @@ class Settings(QDialog):
             outer.addWidget(note)
             scroll = QScrollArea()
             scroll.setWidgetResizable(True)
-            scroll.setFrameShape(QScrollArea.Shape.NoFrame)
+            scroll.setFrameShape(QFrame.Shape.NoFrame)
             content = QWidget()
             stack = QVBoxLayout(content)
             stack.setContentsMargins(2, 2, 8, 8)
