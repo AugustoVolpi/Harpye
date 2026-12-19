@@ -12,39 +12,63 @@ from PyQt6.QtWebEngineWidgets import QWebEngineView
 
 HTML = r"""<!doctype html><meta charset=utf-8><style>
 :root{
-  /* ================= LIQUID GLASS - calibre aqui ================= */
-  --glass-tint:rgba(24,26,36,var(--glass-alpha,.30));         /* cor + transparencia do vidro (alpha menor = mais transparente) */
-  --glass-tint-bright:rgba(10,12,20,.55);  /* usada automaticamente sobre sites claros (contraste) */
-  --glass-blur:24px;                       /* desfoque do fallback: blur(24px) saturate(180%) */
-  --glass-blur-refract:5px;                /* desfoque quando a refracao SVG esta ativa */
+  /* Liquid Glass: cristal transparente, não um painel opaco. */
+  --glass-alpha:.08;
+  --glass-tint:rgba(255,255,255,var(--glass-alpha));
+  --glass-blur:24px;
   --glass-saturate:180%;
-  --refraction:22;                         /* forca da refracao nas bordas (0 = desliga, usa so o fallback) */
-  --spec-width:1.5px; --spec-opacity:.95;  /* borda especular */
-  --glow-size:240px;  --glow-opacity:.30;  /* brilho que segue o mouse */
-  --radius:22px;      --accent:#8b7bff;
-  --spring:cubic-bezier(.34,1.56,.64,1);   /* curva elastica */
-  --text:#fff;        --text-dim:rgba(255,255,255,.78);
+  --glass-blur-refract:5px;
+  --refraction:22;
+  --spec-width:1px;
+  --glow-size:240px;
+  --glow-opacity:.16;
+  --radius:24px;
+  --accent:#8b7bff;
+  --spring:cubic-bezier(.22,1,.36,1);
+  --text:#fff;
+  --text-dim:rgba(255,255,255,.78);
 }
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:transparent;overflow:hidden;color:var(--text);font:13px/1 "SF Pro Text","Segoe UI",system-ui,sans-serif;user-select:none;cursor:default}
-body.bright{--glass-tint:var(--glass-tint-bright)}
-#bd{position:fixed;inset:0;pointer-events:none;background:center top/100% 100% no-repeat;transition:opacity .25s}body.hid #bd{opacity:0}
-.r{position:absolute;left:14px;right:14px;display:flex;gap:10px;transition:transform .6s var(--spring),opacity .35s}#r1{top:8px;height:44px}#r2{top:62px;height:48px}
+body.bright{--glass-alpha:.25;--text:#171923;--text-dim:rgba(23,25,35,.72)}
+#bd{position:fixed;inset:0;pointer-events:none;background:center top/100% 100% no-repeat;transition:opacity .25s}
+body.hid #bd{opacity:0}
+.r{position:absolute;left:14px;right:14px;display:flex;gap:10px;transition:transform .6s var(--spring),opacity .35s}
+#r1{top:8px;height:44px}#r2{top:62px;height:48px}
 body.hid .r{transform:translateY(-130%);opacity:0;pointer-events:none}
-#hot{position:fixed;left:0;right:0;top:0;height:8px;z-index:9;pointer-events:none}body.hid #hot{pointer-events:auto}
-#hot::after{content:"";position:absolute;left:50%;top:2px;width:56px;height:3px;margin-left:-28px;border-radius:3px;background:rgba(255,255,255,.6);box-shadow:0 0 6px rgba(0,0,0,.5);opacity:0;transition:opacity .4s}body.hid #hot::after{opacity:1}
+#hot{position:fixed;left:0;right:0;top:0;height:8px;z-index:9;pointer-events:none}
+body.hid #hot{pointer-events:auto}
+#hot::after{content:"";position:absolute;left:50%;top:2px;width:56px;height:3px;margin-left:-28px;border-radius:3px;background:rgba(255,255,255,.6);box-shadow:0 0 6px rgba(0,0,0,.5);opacity:0;transition:opacity .4s}
+body.hid #hot::after{opacity:1}
+
+/* Superfície principal: a cor do vidro é quase imperceptível.
+   O blur/saturate deixa o conteúdo de trás continuar vivo. */
 .g{position:relative;isolation:isolate;overflow:hidden;border-radius:var(--radius);
-  background:linear-gradient(145deg,rgba(255,255,255,.105),rgba(255,255,255,.025) 42%,rgba(5,8,18,.16)),var(--glass-tint);
-  -webkit-backdrop-filter:blur(var(--glass-blur)) saturate(var(--glass-saturate));backdrop-filter:blur(var(--glass-blur)) saturate(var(--glass-saturate));
-  box-shadow:0 18px 48px rgba(0,0,0,.28),0 3px 10px rgba(0,0,0,.16),inset 0 1px 1px rgba(255,255,255,.32),inset 0 -1px 1px rgba(255,255,255,.10);
-  transform:translateZ(0);transition:box-shadow .3s ease,background .3s ease}
-.g::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:var(--spec-width);pointer-events:none;z-index:3;
-  background:linear-gradient(132deg,rgba(255,255,255,var(--spec-opacity)),rgba(255,255,255,.20) 18%,rgba(255,255,255,0) 43%,rgba(255,255,255,.035) 66%,rgba(255,255,255,.30) 86%,rgba(255,255,255,.72));
-  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude}
-.g::after{content:"";position:absolute;inset:-1px;border-radius:inherit;pointer-events:none;z-index:1;opacity:0;transition:opacity .35s;
-  background:radial-gradient(var(--glow-size) circle at var(--mx,50%) var(--my,0),rgba(255,255,255,var(--glow-opacity)),transparent 65%),
-             linear-gradient(115deg,rgba(255,255,255,.13),transparent 36%,rgba(150,180,255,.055) 72%,transparent)}
-.g:hover{box-shadow:0 22px 56px rgba(0,0,0,.32),0 4px 12px rgba(0,0,0,.18),inset 0 1px 1px rgba(255,255,255,.38),inset 0 -1px 1px rgba(255,255,255,.12)}
+  background:var(--glass-tint);
+  -webkit-backdrop-filter:blur(var(--glass-blur)) saturate(var(--glass-saturate)) brightness(1.1);
+  backdrop-filter:blur(var(--glass-blur)) saturate(var(--glass-saturate)) brightness(1.1);
+  box-shadow:0 16px 42px rgba(0,0,0,.22),0 3px 10px rgba(0,0,0,.12),
+             inset 0 1px 1px rgba(255,255,255,.4),inset 0 -1px 2px rgba(0,0,0,.2);
+  transform:translateZ(0);
+  transition:box-shadow .35s ease,background-color .35s ease,backdrop-filter .35s ease}
+.g::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:var(--spec-width);
+  pointer-events:none;z-index:3;
+  background:linear-gradient(135deg,
+    rgba(255,255,255,.6) 0%,
+    rgba(255,255,255,.22) 13%,
+    rgba(255,255,255,.035) 46%,
+    rgba(255,255,255,.07) 72%,
+    rgba(255,255,255,.2) 100%);
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+  -webkit-mask-composite:xor;mask-composite:exclude}
+.g::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:1;
+  opacity:.72;transition:opacity .35s;
+  background:radial-gradient(ellipse 95% 65% at 18% 0%,
+    rgba(255,255,255,.13),transparent 68%),
+    radial-gradient(var(--glow-size) circle at var(--mx,50%) var(--my,0),
+    rgba(255,255,255,var(--glow-opacity)),transparent 68%)}
+.g:hover{box-shadow:0 20px 48px rgba(0,0,0,.26),0 4px 12px rgba(0,0,0,.14),
+  inset 0 1px 1px rgba(255,255,255,.44),inset 0 -1px 2px rgba(0,0,0,.2)}
 .g:hover::after{opacity:1}
 .g{animation:glass-arrive .72s cubic-bezier(.2,.8,.2,1) both}
 #r1{animation-delay:.02s}#r2{animation-delay:.09s}
@@ -60,7 +84,7 @@ body.hid .r{transform:translateY(-130%);opacity:0;pointer-events:none}
 .tab img{width:16px;height:16px;border-radius:4px;flex:none}.tab span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
 .tab i{font-style:normal;width:18px;height:18px;line-height:18px;text-align:center;border-radius:9px;opacity:0;font-size:11px}.tab:hover i,.tab.on i{opacity:.8}.tab i:hover{background:rgba(255,255,255,.22);opacity:1}
 .pop{animation:pop .55s var(--spring)}@keyframes pop{from{transform:scale(.5);opacity:0}}
-#lens{position:absolute;z-index:1;top:6px;height:32px;border-radius:16px;background:rgba(255,255,255,.20);box-shadow:inset 0 1px 1px rgba(255,255,255,.5),0 2px 8px rgba(0,0,0,.2);transition:left .55s var(--spring),width .55s var(--spring)}
+#lens{position:absolute;z-index:1;top:6px;height:32px;border-radius:16px;background:rgba(255,255,255,.08);-webkit-backdrop-filter:blur(18px) saturate(180%) brightness(1.1);backdrop-filter:blur(18px) saturate(180%) brightness(1.1);box-shadow:inset 0 1px 1px rgba(255,255,255,.4),inset 0 -1px 2px rgba(0,0,0,.16),0 2px 8px rgba(0,0,0,.12);transition:left .55s var(--spring),width .55s var(--spring)}
 .row{display:flex;align-items:center;gap:2px;padding:0 6px}
 .b{position:relative;z-index:2;width:34px;height:34px;border-radius:17px;display:grid;place-items:center;font-size:18px;text-shadow:0 1px 2px rgba(0,0,0,.55);transition:transform .35s var(--spring),background .2s}
 .b:hover{background:rgba(255,255,255,.16);transform:scale(1.12)}.b:active{transform:scale(.88)}.b.off{opacity:.35;pointer-events:none}
