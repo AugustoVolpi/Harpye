@@ -251,6 +251,43 @@ def acrylic(w):
         int(w.winId()), QColor(UI["bg"]).lightness() < 140, window=w, backdrop=mode
     )
 
+
+class GlassMenu(QMenu):
+    """Acrylic-backed native popup menu; keeps Qt's normal hit-testing and keyboard behavior."""
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if sys.platform == "win32":
+            QTimer.singleShot(0, lambda: apply_windows_backdrop(
+                int(self.winId()), QColor(UI["bg"]).lightness() < 140,
+                window=self, backdrop="transient"
+            ))
+
+
+class GlassDialog(QDialog):
+    """Translucent dialog surface with a native Windows transient backdrop."""
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        bg = "rgba(245,247,252,58)" if QColor(UI["bg"]).lightness() > 140 else "rgba(12,14,20,58)"
+        self.setStyleSheet(
+            "QDialog{background:" + bg +
+            ";border:1px solid rgba(255,255,255,42);border-radius:20px;}"
+        )
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if sys.platform == "win32":
+            ok = apply_windows_backdrop(
+                int(self.winId()), QColor(UI["bg"]).lightness() < 140,
+                window=self, backdrop="transient"
+            )
+            if not ok:
+                print("[Harpye] Native dialog backdrop unavailable; see ~/.harpye/glass.log.", file=sys.stderr)
+
 SENS = re.compile(r"[?&#;](access_token|id_token|token|code|key|apikey|api_key|secret|password|passwd|pwd|session|sid|auth|sig|signature|otp|reset)=", re.I)
 def sensitive(u): return bool(SENS.search(u))          # such URLs are never saved to history / session
 DANGER = (".exe", ".msi", ".bat", ".cmd", ".com", ".scr", ".pif", ".ps1", ".psm1", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".wsh", ".hta", ".lnk",
@@ -323,7 +360,7 @@ class Win(QMainWindow):
                      ("⟳", lambda: s.cur().reload())): tb.addAction(s.act(g, f))
         s.bar = QLineEdit(placeholderText=tx("Pesquisar no Google ou digitar URL", "Search Google or type a URL"))
         s.bar.returnPressed.connect(lambda: s.cur().load(to_url(s.bar.text()))); tb.addWidget(s.bar)
-        m, b = QMenu(s), QToolButton(); m.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True); b.setText("⋯"); b.setMenu(m)
+        m, b = GlassMenu(s), QToolButton(); b.setText("⋯"); b.setMenu(m)
         b.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup); tb.addWidget(b)
         keys = [("New tab", "Ctrl+T", lambda: s.tab()), ("Private window", "Ctrl+Shift+N", s.private_win),
                 ("Bookmark page", "Ctrl+D", s.bookmark), ("Bookmarks", "Ctrl+B", lambda: s.listing("bookmarks")),
@@ -344,7 +381,7 @@ class Win(QMainWindow):
             if n: m.addAction(s.act(f"{n}\t{k}", f))
         m.addSeparator()
         m.addAction(s.act("Reset site permissions", lambda: [p.reset() for p in s.prof.listAllPermissions()]))
-        sub = m.addMenu(tx("Limpar ao sair", "Clear on exit")); sub.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        sub = GlassMenu(m); sub.setTitle(tx("Limpar ao sair", "Clear on exit")); m.addMenu(sub)
         s.clear_exit_menu = sub
         for k, pt_label, en_label in (("cookies", "Cookies e dados dos sites", "Cookies & site data"), ("cache", "Cache", "Cache"), ("history", "Histórico", "History")):
             a = sub.addAction(tx(pt_label, en_label))
@@ -533,7 +570,7 @@ class Win(QMainWindow):
         s.anim.finished.connect(lambda: s.tb.setGraphicsEffect(None)); s.anim.start()
 
     def downloads(s):
-        d = QDialog(s); d.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose); d.setWindowTitle("Downloads"); d.resize(520, 360)
+        d = GlassDialog(s); d.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose); d.setWindowTitle("Downloads"); d.resize(520, 360)
         l = QListWidget(); QVBoxLayout(d).addWidget(l)
         def fill():
             l.clear()
@@ -553,7 +590,7 @@ class Win(QMainWindow):
         DB.commit(); s.say(m, 2500)
 
     def listing(s, kind):                       # kind is only ever "history" or "bookmarks"
-        d = QDialog(s); d.setWindowTitle(tx("Histórico", "History") if kind == "history" else tx("Favoritos", "Bookmarks")); d.resize(560, 480); v = QVBoxLayout(d)
+        d = GlassDialog(s); d.setWindowTitle(tx("Histórico", "History") if kind == "history" else tx("Favoritos", "Bookmarks")); d.resize(560, 480); v = QVBoxLayout(d)
         f, l = QLineEdit(placeholderText=tx("Filtrar", "Filter")), QListWidget(); v.addWidget(f); v.addWidget(l)
         def fill():
             l.clear(); q = f"%{f.text()}%"
@@ -582,7 +619,7 @@ class Win(QMainWindow):
         if s in wins: wins.remove(s)
         e.accept()
 
-class Settings(QDialog):
+class Settings(GlassDialog):
     PK = set(PRESETS["lite"])
 
     def __init__(s, win):
@@ -789,14 +826,6 @@ class Settings(QDialog):
         s.finished.connect(lambda: save())
         s.load()
 
-    def showEvent(s, event):
-        super().showEvent(event)
-        if sys.platform == "win32":
-            ok = apply_windows_backdrop(
-                int(s.winId()), QColor(UI["bg"]).lightness() < 140, window=s, backdrop="transient"
-            )
-            if not ok:
-                print("[Harpye] Native settings backdrop unavailable; see ~/.harpye/glass.log.", file=sys.stderr)
 
     def tr(s, pt, en):
         return en if UI["language"] == "en" else pt
