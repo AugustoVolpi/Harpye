@@ -97,7 +97,7 @@ PRESETS = {
                 liquid=True, liquid_live=True, liquid_refract=True, liquid_acrylic=True)
 }
 UI = dict(preset="lite", theme="dark", accent="#8b7bff", bg="#0f1115", fg="#e7e9ee", font="Segoe UI", fsize=10, logo=True,
-          bgimg="", block=True, nocookie3=True, liquid_auto=True, savehist=True, **PRESETS["lite"])
+          bgimg="", block=True, nocookie3=True, liquid_auto=True, savehist=True, language="pt-BR", **PRESETS["lite"])
 UI0 = dict(UI)
 UI.update({k: v for k, v in (cfg.get("ui") if isinstance(cfg.get("ui"), dict) else {}).items() if k in UI0})
 
@@ -105,12 +105,13 @@ def _sane():                       # cfg.json is untrusted input: validate every
     for k in ("accent", "bg", "fg"):
         if not (isinstance(UI[k], str) and re.fullmatch(r"#[0-9a-fA-F]{6}", UI[k])): UI[k] = UI0[k]
     if not (isinstance(UI["font"], str) and re.fullmatch(r"[\w .\-]{1,40}", UI["font"])): UI["font"] = UI0["font"]
-    for k, lo, hi in (("glass", 0, 60), ("radius", 2, 24), ("fsize", 8, 20), ("freeze", 5, 600), ("discard", 0, 240), ("cache", 0, 4096), ("newtab", 0, 2)):
+    for k, lo, hi in (("glass", 0, 60), ("glass_alpha", 5, 85), ("newtab_alpha", 0, 85), ("radius", 2, 24), ("fsize", 8, 20), ("freeze", 5, 600), ("discard", 0, 240), ("cache", 0, 4096), ("newtab", 0, 2)):
         if not (type(UI[k]) is int and lo <= UI[k] <= hi): UI[k] = UI0[k]
     for k in UI0:
         if isinstance(UI0[k], bool) and not isinstance(UI[k], bool): UI[k] = UI0[k]
     if UI["preset"] not in ("lite", "balanced", "max", "custom"): UI["preset"] = "lite"
     if UI["theme"] not in ("dark", "amoled", "light", "custom"): UI["theme"] = "dark"
+    if UI["language"] not in ("pt-BR", "en"): UI["language"] = "pt-BR"
     p = UI["bgimg"]
     if p and not (isinstance(p, str) and p.lower().endswith((".png", ".jpg", ".jpeg", ".webp")) and "'" not in p and os.path.isfile(p)): UI["bgimg"] = ""
 _sane()
@@ -118,7 +119,7 @@ _sane()
 def sub(t):                       # fill @TOKENS@ in the stylesheet / new-tab CSS from the current settings
     c, a, g = QColor(UI["bg"]), QColor(UI["accent"]), UI["glass"]
     d = {"@BG@": UI["bg"], "@FG@": UI["fg"], "@A@": UI["accent"], "@AR@": f"{a.red()},{a.green()},{a.blue()}",
-         "@W@": "0,0,0" if c.lightness() > 140 else "255,255,255", "@FONT@": UI["font"], "@G@": g, "@G1@": g + 6,
+         "@W@": "0,0,0" if c.lightness() > 140 else "255,255,255", "@BGR@": f"{c.red()},{c.green()},{c.blue()}", "@NTA@": UI["newtab_alpha"]/100, "@FONT@": UI["font"], "@G@": g, "@G1@": g + 6,
          "@G2@": max(2, g - 8), "@GH@": g + 10, "@R@": UI["radius"], "@R2@": max(3, UI["radius"] - 4),
          "@PAD@": 3 if UI["compact"] else 6}
     for k, v in d.items(): t = t.replace(k, str(v))
@@ -332,7 +333,9 @@ class Win(QMainWindow):
         v.urlChanged.connect(lambda u: v is s.cur() and s.show_url(u))
         v.loadFinished.connect(lambda ok: s.loaded(v, ok))
         if url: v.load(QUrl(url))
-        else: v.setHtml(newtab(), QUrl.fromLocalFile(UI["bgimg"]) if UI["bgimg"] else QUrl()); v.setFocus()
+        else:
+            v.page().setBackgroundColor(QColor(0, 0, 0, 0))
+            v.setHtml(newtab(), QUrl.fromLocalFile(UI["bgimg"]) if UI["bgimg"] else QUrl()); v.setFocus()
         return v
 
     def show_url(s, u):
@@ -570,7 +573,10 @@ class Settings(QDialog):
         ac.addRow("Cores rápidas", sw)
         C(ac, tr("Cor de fundo","Background color"), "bg", "color")
         C(ac, tr("Cor do texto","Text color"), "fg", "color")
-        C(ac, tr("Transparência do vidro","Glass transparency"), "glass", "slider", 0, 60)
+        C(ac, tr("Desfoque do vidro","Glass blur"), "glass", "slider", 0, 60)
+        C(ac, tr("Transparência da interface","Interface transparency"), "glass_alpha", "slider", 5, 85)
+        C(ac, tr("Transparência da tela inicial","Start page transparency"), "newtab_alpha", "slider", 0, 85)
+        C(ac, tr("Idioma da interface","Interface language"), "language", "combo", [("Português (Brasil)", "pt-BR"), ("English", "en")])
         C(ac, tr("Arredondamento","Corner radius"), "radius", "slider", 2, 24)
 
         at = section(a, tr("Tipografia e detalhes","Typography and details"))
