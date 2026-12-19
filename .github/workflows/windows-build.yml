@@ -1,5 +1,9 @@
 name: Windows build verification
 
+concurrency:
+  group: windows-build-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     branches: [main]
