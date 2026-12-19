@@ -33,15 +33,20 @@ body.bright{--glass-tint:var(--glass-tint-bright)}
 body.hid .r{transform:translateY(-130%);opacity:0;pointer-events:none}
 #hot{position:fixed;left:0;right:0;top:0;height:8px;z-index:9;pointer-events:none}body.hid #hot{pointer-events:auto}
 #hot::after{content:"";position:absolute;left:50%;top:2px;width:56px;height:3px;margin-left:-28px;border-radius:3px;background:rgba(255,255,255,.6);box-shadow:0 0 6px rgba(0,0,0,.5);opacity:0;transition:opacity .4s}body.hid #hot::after{opacity:1}
-.g{position:relative;border-radius:var(--radius);background:var(--glass-tint);
+.g{position:relative;isolation:isolate;overflow:hidden;border-radius:var(--radius);
+  background:linear-gradient(145deg,rgba(255,255,255,.105),rgba(255,255,255,.025) 42%,rgba(5,8,18,.16)),var(--glass-tint);
   -webkit-backdrop-filter:blur(var(--glass-blur)) saturate(var(--glass-saturate));backdrop-filter:blur(var(--glass-blur)) saturate(var(--glass-saturate));
-  box-shadow:0 10px 30px rgba(0,0,0,.30),inset 0 1px 1px rgba(255,255,255,.28),inset 0 -1px 1px rgba(255,255,255,.08)}
+  box-shadow:0 18px 48px rgba(0,0,0,.28),0 3px 10px rgba(0,0,0,.16),inset 0 1px 1px rgba(255,255,255,.32),inset 0 -1px 1px rgba(255,255,255,.10);
+  transform:translateZ(0);transition:box-shadow .3s ease,background .3s ease}
 .g::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:var(--spec-width);pointer-events:none;z-index:3;
-  background:linear-gradient(145deg,rgba(255,255,255,var(--spec-opacity)),rgba(255,255,255,.14) 28%,rgba(255,255,255,0) 52%,rgba(255,255,255,.24) 80%,rgba(255,255,255,.75));
+  background:linear-gradient(132deg,rgba(255,255,255,var(--spec-opacity)),rgba(255,255,255,.20) 18%,rgba(255,255,255,0) 43%,rgba(255,255,255,.035) 66%,rgba(255,255,255,.30) 86%,rgba(255,255,255,.72));
   -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude}
-.g::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:1;opacity:0;transition:opacity .35s;
-  background:radial-gradient(var(--glow-size) circle at var(--mx,50%) var(--my,0),rgba(255,255,255,var(--glow-opacity)),transparent 65%)}
+.g::after{content:"";position:absolute;inset:-1px;border-radius:inherit;pointer-events:none;z-index:1;opacity:0;transition:opacity .35s;
+  background:radial-gradient(var(--glow-size) circle at var(--mx,50%) var(--my,0),rgba(255,255,255,var(--glow-opacity)),transparent 65%),
+             linear-gradient(115deg,rgba(255,255,255,.13),transparent 36%,rgba(150,180,255,.055) 72%,transparent)}
+.g:hover{box-shadow:0 22px 56px rgba(0,0,0,.32),0 4px 12px rgba(0,0,0,.18),inset 0 1px 1px rgba(255,255,255,.38),inset 0 -1px 1px rgba(255,255,255,.12)}
 .g:hover::after{opacity:1}
+@media(prefers-reduced-motion:reduce){.g,.r,.b,#lens{transition:none!important}.pop{animation:none!important}}
 #tabs{flex:1;display:flex;align-items:center;gap:4px;padding:5px;overflow:hidden}
 .tab{position:relative;z-index:2;flex:0 1 200px;min-width:56px;height:32px;display:flex;align-items:center;gap:8px;padding:0 10px;border-radius:16px;color:var(--text-dim);text-shadow:0 1px 2px rgba(0,0,0,.5);transition:color .2s,background .2s}
 .tab:hover{background:rgba(255,255,255,.10)}.tab.on{color:var(--text)}
@@ -126,7 +131,7 @@ class Chrome(QWebEngineView):
         s.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)
         s._prof = QWebEngineProfile(s); s.setPage(Page(s._prof, win, s)); s.page().setBackgroundColor(QColor(0, 0, 0, 0))
         s.setHtml(HTML); s.show(); s.raise_()
-        s.prev, s.mar = None, None
+        s.prev, s.mar = None, None; s._last_snap = 0.0
         s.timer = QTimer(s); s.timer.timeout.connect(s.tick); s.timer.start(150)
 
     def place(s):                                  # runs only when the window size / overlay height changes
@@ -145,7 +150,7 @@ class Chrome(QWebEngineView):
         if s.width() != c.width() or s.height() != s.cur_h: s.place()
         m = 0 if w.glass_auto() else s.H
         if m != s.mar: s.mar = m; c.layout().setContentsMargins(0, m, 0, 0)       # pinned bars push the page down
-        n = 500 if s.cur_h <= 10 else 150                                          # idle polling while the bars are hidden
+        n = 500 if s.cur_h <= 10 else 220                                          # idle polling while the bars are hidden
         if s.timer.interval() != n: s.timer.setInterval(n)
         if not v or not s.isVisible() or w.isMinimized(): return
         st = {"tabs": [{"t": w.tabs.tabText(i), "i": s.png(w.tabs.tabIcon(i))} for i in range(w.tabs.count())],
@@ -156,7 +161,8 @@ class Chrome(QWebEngineView):
         sig = (j, int(v.page().scrollPosition().y()), v.width())
         hidden = s.cur_h <= 10                                 # bars slid away: no snapshots needed
         settled = sig == s.prev; s.prev = sig                     # snapshot only after scrolling / loading settles
-        if w.glass_auto() and not hidden and ((settled and sig != s.sig) or w.glass_live()): s.sig = sig; s.snap(v)
+        if w.glass_auto() and not hidden and ((settled and sig != s.sig) or (w.glass_live() and time.monotonic() - s._last_snap >= .35)):
+            s.sig = sig; s._last_snap = time.monotonic(); s.snap(v)
 
     def snap(s, v):                                            # page strip under the bars -> overlay backdrop
         pm = v.grab(QRect(0, 0, v.width(), s.H))
