@@ -26,7 +26,7 @@ os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = " ".join([
     "--force-webrtc-ip-handling-policy=default_public_interface_only"]
     + (["--enable-gpu-rasterization"] + (["--ignore-gpu-blocklist"] if GPUF else []) if GPU else ["--disable-gpu"]))
 
-from PyQt6.QtCore import Qt, QUrl, QTimer, QByteArray, QPropertyAnimation, QSize
+from PyQt6.QtCore import Qt, QUrl, QTimer, QByteArray, QPropertyAnimation, QSize, QRect
 from PyQt6.QtGui import QAction, QIcon, QPixmap, QPainter, QKeySequence, QShortcut, QDesktopServices, QColor, QFont, QCursor, QRegion
 from PyQt6.QtSvg import QSvgRenderer
 from PyQt6.QtWidgets import (QApplication, QMainWindow, QToolBar, QLineEdit, QTabWidget, QToolButton, QMenu, QLabel,
