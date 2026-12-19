@@ -161,7 +161,7 @@ class Chrome(QWebEngineView):
         if s.timer.interval() != n: s.timer.setInterval(n)
         if not v or not s.isVisible() or w.isMinimized(): return
         st = {"tabs": [{"t": w.tabs.tabText(i), "i": s.png(w.tabs.tabIcon(i))} for i in range(w.tabs.count())],
-              "cur": w.tabs.currentIndex(), "url": w.bar.text(), "p": w.prog.value(), "bad": bool(w.bar.property("bad")),
+              "cur": w.tabs.currentIndex(), "url": w.bar.text(), "p": w.prog.value(), "bad": bool(w.bar.property("bad")), "alpha": w.glass_alpha(), "lang": w.glass_language(),
               "b": v.history().canGoBack(), "f": v.history().canGoForward(), "auto": w.glass_auto(), "refr": w.glass_refract()}
         j = json.dumps(st)
         if j != s.last: s.last = j; s.page().runJavaScript(f"S({j})")
