@@ -245,9 +245,10 @@ class Win(QMainWindow):
     def __init__(s, private=False):
         super().__init__(); s.private = private
         s.glassy = bool(UI["liquid"]) and not os.environ.get("HARPYE_NOGLASS")     # HARPYE_NOGLASS=1 = emergency off
-        if s.glassy:                                 # a translucent top-level window is slow on Windows: opt-in only
+        if s.glassy:
             s.setWindowFlag(Qt.WindowType.FramelessWindowHint)
-            if UI["liquid_acrylic"]: s.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+            s.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+            s.setStyleSheet("QMainWindow{background:transparent;border:0}")
         s.setWindowTitle("Harpye" + (" - Private" if private else "")); s.setWindowIcon(ICON); s.resize(1100, 760)
         s.prof = make_profile(private, s); s.prof.downloadRequested.connect(s.download)
         s.tabs = QTabWidget(documentMode=True, tabsClosable=True, movable=True)
