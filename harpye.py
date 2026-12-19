@@ -5,7 +5,7 @@
 
 Usage: python harpye.py [--bench]
 """
-__version__ = "1.3.0"
+__version__ = "1.3.1"
 __author__ = "Augusto Volpi"
 import os, sys, re, json, time, shutil, sqlite3
 from pathlib import Path
@@ -140,7 +140,13 @@ def newtab():
 
 def apply_ui():
     app = QApplication.instance(); app.setFont(QFont(UI["font"], UI["fsize"])); app.setStyleSheet(sub(QSS))
-    for w in wins: mica(w, UI["mica"])
+    for w in wins:
+        mica(w, UI["mica"])
+        if getattr(w, "glassy", False):
+            if UI["liquid_acrylic"]: acrylic(w)
+            elif getattr(w, "_harpye_window_effect", None):
+                try: w._harpye_window_effect.removeBackgroundEffect(int(w.winId()))
+                except Exception: pass
     cfg["ui"] = UI
 
 DB = sqlite3.connect(HOME / "harpye.db")
@@ -199,8 +205,8 @@ def mica(w, on=False):           # Windows 11: optional Mica title bar + dark/li
     except Exception: pass
 
 def acrylic(w):
-    """Windows Acrylic backdrop with a documented DWM fallback."""
-    return apply_windows_backdrop(int(w.winId()), QColor(UI["bg"]).lightness() < 140)
+    """Apply the real Windows Acrylic backdrop through the PyQt6 composition wrapper."""
+    return apply_windows_backdrop(int(w.winId()), QColor(UI["bg"]).lightness() < 140, window=w)
 
 SENS = re.compile(r"[?&#;](access_token|id_token|token|code|key|apikey|api_key|secret|password|passwd|pwd|session|sid|auth|sig|signature|otp|reset)=", re.I)
 def sensitive(u): return bool(SENS.search(u))          # such URLs are never saved to history / session
@@ -319,6 +325,26 @@ class Win(QMainWindow):
         a = QAction(text, s); a.triggered.connect(f); return a
     def cur(s): return s.tabs.currentWidget()
 
+    def sync_glass_z_order(s):
+        """Keep the paint-only glass between the tab stack and interactive WebEngine chrome."""
+        if not s.glassy: return
+        c = s.centralWidget()
+        canvas = getattr(s, "glass_canvas", None)
+        glass = getattr(s, "glass", None)
+        if canvas:
+            canvas.setGeometry(c.rect())
+            canvas.raise_()
+        if glass:
+            glass.setGeometry(0, 0, c.width(), glass.cur_h)
+            glass.raise_()
+        for name in ("find", "toast", "grip"):
+            widget = getattr(s, name, None)
+            if widget and widget.isVisible(): widget.raise_()
+
+    def showEvent(s, event):
+        super().showEvent(event)
+        if s.glassy: QTimer.singleShot(0, s.sync_glass_z_order)
+
     def tab(s, url=None):
         v = View(s); i = s.tabs.addTab(v, "Nova aba" if UI["language"] == "pt-BR" else "New tab"); s.tabs.setCurrentIndex(i)
         v.page().permissionRequested.connect(s.perm)
@@ -333,6 +359,7 @@ class Win(QMainWindow):
         else:
             v.page().setBackgroundColor(QColor(0, 0, 0, 0))
             v.setHtml(newtab(), QUrl.fromLocalFile(UI["bgimg"]) if UI["bgimg"] else QUrl()); v.setFocus()
+        if s.glassy: QTimer.singleShot(0, s.sync_glass_z_order)
         return v
 
     def show_url(s, u):
@@ -349,12 +376,14 @@ class Win(QMainWindow):
     def close_tab(s, i):
         v = s.tabs.widget(i); u = v.url().toString(); s.tabs.removeTab(i); v.deleteLater()
         if u.startswith("http"): s.closed.append(u)
+        if s.glassy: QTimer.singleShot(0, s.sync_glass_z_order)
         if not s.tabs.count(): s.close()
     def switched(s, i):
         v, now = s.tabs.widget(i), time.time()
         for k in range(s.tabs.count()):
             w = s.tabs.widget(k); w.away = None if w is v else (w.away or now)
         if v: v.page().setLifecycleState(QWebEnginePage.LifecycleState.Active); s.show_url(v.url()); s.prog.setValue(0)
+        if s.glassy: QTimer.singleShot(0, s.sync_glass_z_order)
     def sweep(s):
         now, L = time.time(), QWebEnginePage.LifecycleState
         for i in range(s.tabs.count()):

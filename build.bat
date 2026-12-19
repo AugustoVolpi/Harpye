@@ -11,12 +11,14 @@ python -m venv .venv
 if errorlevel 1 goto fail
 call .venv\Scripts\activate.bat
 python -m pip install --upgrade pip
-pip install -r requirements.txt pyinstaller
+python -m pip install -r requirements.txt pyinstaller
+if errorlevel 1 goto fail
+python -m pip check
 if errorlevel 1 goto fail
 python make_icon.py
 if errorlevel 1 goto fail
 rem onedir (not onefile): onefile unpacks to a temp folder on every launch and would slow startup
-pyinstaller --noconfirm --clean --windowed --name Harpye --icon harpye.ico harpye.py
+pyinstaller --noconfirm --clean --windowed --name Harpye --icon harpye.ico --collect-all qframelesswindow --collect-all win32com harpye.py
 if errorlevel 1 goto fail
 echo.
 echo Portable app: dist\Harpye\Harpye.exe

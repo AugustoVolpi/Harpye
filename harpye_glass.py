@@ -211,42 +211,44 @@ class GlassCanvas(QWidget):
         p.end()
 
 
-def apply_windows_backdrop(hwnd, dark=True):
-    """Apply Windows Acrylic behind the top-level window; fall back to DWM Mica."""
+def apply_windows_backdrop(hwnd, dark=True, window=None):
+    """Apply live Windows Acrylic using the PyQt6 composition wrapper; fall back to Mica/DWM."""
     if sys.platform != "win32" or not hwnd:
         return False
-    import ctypes
-    from ctypes import wintypes
-    user32 = ctypes.WinDLL("user32", use_last_error=True)
-    dwmapi = ctypes.WinDLL("dwmapi", use_last_error=True)
-
-    class ACCENT_POLICY(ctypes.Structure):
-        _fields_ = [("AccentState", ctypes.c_int), ("AccentFlags", ctypes.c_int),
-                    ("GradientColor", ctypes.c_uint), ("AnimationId", ctypes.c_int)]
-
-    class WINDOWCOMPOSITIONATTRIBDATA(ctypes.Structure):
-        _fields_ = [("Attribute", ctypes.c_int), ("Data", ctypes.c_void_p),
-                    ("SizeOfData", ctypes.c_size_t)]
     try:
-        policy = ACCENT_POLICY(4, 2, 0x14181818 if dark else 0x14F4F4F4, 0)
-        data = WINDOWCOMPOSITIONATTRIBDATA(19, ctypes.cast(ctypes.pointer(policy), ctypes.c_void_p),
-                                           ctypes.sizeof(policy))
-        fn = user32.SetWindowCompositionAttribute
-        fn.argtypes = [wintypes.HWND, ctypes.POINTER(WINDOWCOMPOSITIONATTRIBDATA)]
-        fn.restype = wintypes.BOOL
-        if fn(wintypes.HWND(hwnd), ctypes.byref(data)):
-            return True
+        from qframelesswindow.windows.window_effect import WindowsWindowEffect
+        effect = WindowsWindowEffect(window)
+        tint = "18181818" if dark else "F4F4F425"
+        effect.setAcrylicEffect(hwnd, gradientColor=tint, enableShadow=True)
+        if window is not None: window._harpye_window_effect = effect
+        return True
     except Exception:
         pass
     try:
-        dark_value, backdrop = ctypes.c_int(1 if dark else 0), ctypes.c_int(2)
-        dwmapi.DwmSetWindowAttribute(wintypes.HWND(hwnd), 20,
-                                     ctypes.byref(dark_value), ctypes.sizeof(dark_value))
-        hr = dwmapi.DwmSetWindowAttribute(wintypes.HWND(hwnd), 38,
-                                          ctypes.byref(backdrop), ctypes.sizeof(backdrop))
-        margins = (ctypes.c_int * 4)(-1, -1, -1, -1)
-        dwmapi.DwmExtendFrameIntoClientArea(wintypes.HWND(hwnd), margins)
-        return hr == 0
+        from qframelesswindow.windows.window_effect import WindowsWindowEffect
+        effect = WindowsWindowEffect(window)
+        effect.setMicaEffect(hwnd, isDarkMode=bool(dark), isAlt=True)
+        if window is not None: window._harpye_window_effect = effect
+        return True
+    except Exception:
+        pass
+    # Last-resort native fallback if the optional wrapper cannot initialize.
+    try:
+        import ctypes
+        from ctypes import wintypes
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        class ACCENT_POLICY(ctypes.Structure):
+            _fields_ = [("AccentState", ctypes.c_int), ("AccentFlags", ctypes.c_int),
+                        ("GradientColor", ctypes.c_uint), ("AnimationId", ctypes.c_int)]
+        class WINDOWCOMPOSITIONATTRIBDATA(ctypes.Structure):
+            _fields_ = [("Attribute", ctypes.c_int), ("Data", ctypes.c_void_p),
+                        ("SizeOfData", ctypes.c_size_t)]
+        policy = ACCENT_POLICY(4, 2, 0x14181818 if dark else 0x14F4F4F4, 0)
+        data = WINDOWCOMPOSITIONATTRIBDATA(19, ctypes.cast(ctypes.pointer(policy), ctypes.c_void_p), ctypes.sizeof(policy))
+        fn = user32.SetWindowCompositionAttribute
+        fn.argtypes = [wintypes.HWND, ctypes.POINTER(WINDOWCOMPOSITIONATTRIBDATA)]
+        fn.restype = wintypes.BOOL
+        return bool(fn(wintypes.HWND(hwnd), ctypes.byref(data)))
     except Exception:
         return False
 
@@ -275,10 +277,10 @@ class Chrome(QWebEngineView):
 
     def place(s):                                  # runs only when the window size / overlay height changes
         w, c = s.win, s.win.centralWidget()
-        if getattr(w, "glass_canvas", None):
-            w.glass_canvas.setGeometry(c.rect()); w.glass_canvas.raise_()
-        s.setGeometry(0, 0, c.width(), s.cur_h); s.raise_()
-        w.find.move(c.width() - w.find.width() - 20, c.height() - w.find.height() - 20); w.grip.move(c.width() - 16, c.height() - 16)
+        s.setGeometry(0, 0, c.width(), s.cur_h)
+        w.find.move(c.width() - w.find.width() - 20, c.height() - w.find.height() - 20)
+        w.grip.move(c.width() - 16, c.height() - 16)
+        w.sync_glass_z_order()
 
     def png(s, icon):
         k = icon.cacheKey()

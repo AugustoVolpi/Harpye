@@ -1,2 +1,4 @@
 PyQt6>=6.8
 PyQt6-WebEngine>=6.8
+PyQt6-Frameless-Window>=0.8.0
+pywin32>=306; platform_system == "Windows"

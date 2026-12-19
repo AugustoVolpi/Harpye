@@ -2,7 +2,7 @@
 [Setup]
 AppId={{6B1C5E52-9A0D-4C57-8E4B-4F0A7A3D2C11}
 AppName=Harpye
-AppVersion=1.3.0
+AppVersion=1.3.1
 AppPublisher=Augusto Volpi
 AppCopyright=Copyright (C) 2026 Augusto Volpi
 DefaultDirName={autopf}\Harpye
@@ -43,6 +43,7 @@ ptbr.WipeData=Remover também seus dados do Harpye (histórico, favoritos, cooki
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
+; Recursive copy includes the PyInstaller-bundled qframelesswindow Acrylic/Mica wrapper and pywin32 runtime.
 Source: "dist\Harpye\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
 
 [Icons]
