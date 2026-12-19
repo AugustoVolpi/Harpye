@@ -136,7 +136,7 @@ def newtab():
     return (f"<title>New tab</title><meta name=viewport content='width=device-width'><meta name=color-scheme content={mode}>"
             "<style>" + sub(css) + "</style>" + ("<div class=au></div>" if fx == 2 else "")
             + "<form action='https://www.google.com/search'>" + head
-            + "<input name=q placeholder='Search Google' autofocus autocomplete=off></form>")
+            + f"<input name=q placeholder='{'Search Google' if UI['language']=='en' else 'Pesquisar no Google'}' autofocus autocomplete=off></form>")
 
 def apply_ui():
     app = QApplication.instance(); app.setFont(QFont(UI["font"], UI["fsize"])); app.setStyleSheet(sub(QSS))
@@ -320,11 +320,13 @@ class Win(QMainWindow):
             s.grip = QSizeGrip(c); s.grip.resize(16, 16); s.grip.setAttribute(top)       # resize handle (frameless window)   # freeze idle tabs, discard long-idle ones
 
     def act(s, text, f):
+        if UI["language"] == "pt-BR":
+            text = {"New tab":"Nova aba","Private window":"Janela privativa","Bookmark page":"Adicionar aos favoritos","Bookmarks":"Favoritos","History":"Histórico","Downloads":"Downloads","Settings":"Configurações","Developer mode":"Modo desenvolvedor","Clear browsing data now":"Limpar dados de navegação","Reset site permissions":"Redefinir permissões dos sites","Clear on exit":"Limpar ao sair","Cookies & site data":"Cookies e dados dos sites","Cache":"Cache","History":"Histórico"}.get(text, text)
         a = QAction(text, s); a.triggered.connect(f); return a
     def cur(s): return s.tabs.currentWidget()
 
     def tab(s, url=None):
-        v = View(s); i = s.tabs.addTab(v, "New tab"); s.tabs.setCurrentIndex(i)
+        v = View(s); i = s.tabs.addTab(v, "Nova aba" if UI["language"] == "pt-BR" else "New tab"); s.tabs.setCurrentIndex(i)
         v.page().permissionRequested.connect(s.perm)
         def title(t): i = s.tabs.indexOf(v); s.tabs.setTabText(i, t or "New tab"); s.tabs.setTabToolTip(i, t)
         v.titleChanged.connect(title); v.page().fullScreenRequested.connect(s.fs)
