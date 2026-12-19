@@ -32,7 +32,7 @@ HTML = r"""<!doctype html><meta charset=utf-8><style>
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:transparent;overflow:hidden;color:var(--text);font:13px/1 "SF Pro Text","Segoe UI",system-ui,sans-serif;user-select:none;cursor:default}
 body.bright{--glass-alpha:.25;--text:#171923;--text-dim:rgba(23,25,35,.72)}
-#bd{position:fixed;inset:0;pointer-events:none;background:center top/100% 100% no-repeat;transition:opacity .25s}
+#bd{position:fixed;inset:0;pointer-events:none;background:center top/100% 100% no-repeat;opacity:.76;transition:opacity .25s}
 body.hid #bd{opacity:0}
 .r{position:absolute;left:14px;right:14px;display:flex;gap:10px;transition:transform .6s var(--spring),opacity .35s}
 #r1{top:8px;height:44px}#r2{top:62px;height:48px}
@@ -272,7 +272,10 @@ class Chrome(QWebEngineView):
         s.timer = QTimer(s); s.timer.timeout.connect(s.tick); s.timer.start(150)
 
     def place(s):                                  # runs only when the window size / overlay height changes
-        w, c = s.win, s.win.centralWidget(); s.setGeometry(0, 0, c.width(), s.cur_h); s.raise_()
+        w, c = s.win, s.win.centralWidget()
+        if getattr(w, "glass_canvas", None):
+            w.glass_canvas.setGeometry(c.rect()); w.glass_canvas.lower()
+        s.setGeometry(0, 0, c.width(), s.cur_h); s.raise_()
         w.find.move(c.width() - w.find.width() - 20, c.height() - w.find.height() - 20); w.grip.move(c.width() - 16, c.height() - 16)
 
     def png(s, icon):
