@@ -267,16 +267,97 @@ class GlassMenu(QMenu):
             ))
 
 
-class GlassDialog(QDialog):
-    """Translucent dialog surface with a native Windows transient backdrop."""
+class GlassDragBar(QFrame):
+    """Small native-move handle for frameless translucent dialogs."""
     def __init__(self, parent=None):
         super().__init__(parent)
+        self.setObjectName("GlassDialogTitleBar")
+        self.setFixedHeight(44)
+        self.setCursor(Qt.CursorShape.SizeAllCursor)
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            handle = self.window().windowHandle()
+            if handle is not None:
+                handle.startSystemMove()
+                event.accept()
+                return
+        super().mousePressEvent(event)
+
+
+class GlassDialog(QDialog):
+    """Frameless translucent dialog with a DWM backdrop, drag handle and resize grip."""
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("GlassDialog")
+        self.setWindowFlag(Qt.WindowType.FramelessWindowHint, True)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
-        bg = "rgba(245,247,252,58)" if QColor(UI["bg"]).lightness() > 140 else "rgba(12,14,20,58)"
+
+        dark = QColor(UI["bg"]).lightness() < 140
+        bg = "rgba(12,14,20,48)" if dark else "rgba(245,247,252,48)"
         self.setStyleSheet(
-            "QDialog{background:" + bg +
-            ";border:1px solid rgba(255,255,255,42);border-radius:20px;}"
+            "QDialog#GlassDialog{background:" + bg +
+            ";border:1px solid rgba(255,255,255,48);border-radius:20px;color:" +
+            QColor(UI["fg"]).name() + ";}"
         )
+
+        self._root_layout = QVBoxLayout(self)
+        self._root_layout.setContentsMargins(1, 1, 1, 1)
+        self._root_layout.setSpacing(0)
+
+        self._title_bar = GlassDragBar(self)
+        self._title_bar.setStyleSheet(
+            "QFrame#GlassDialogTitleBar{background:rgba(255,255,255,12);"
+            "border-bottom:1px solid rgba(255,255,255,32);"
+            "border-top-left-radius:19px;border-top-right-radius:19px;}"
+        )
+        title_layout = QHBoxLayout(self._title_bar)
+        title_layout.setContentsMargins(16, 0, 8, 0)
+        title_layout.setSpacing(8)
+        self._title_label = QLabel(self.windowTitle(), self._title_bar)
+        self._title_label.setObjectName("GlassDialogTitle")
+        self._title_label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        self._title_label.setStyleSheet(
+            "QLabel#GlassDialogTitle{background:transparent;color:" +
+            QColor(UI["fg"]).name() + ";font-size:14px;font-weight:600;}"
+        )
+        title_layout.addWidget(self._title_label, 1)
+        self._close_button = QToolButton(self._title_bar)
+        self._close_button.setObjectName("GlassDialogClose")
+        self._close_button.setText("×")
+        self._close_button.setToolTip(tx("Fechar", "Close"))
+        self._close_button.setFixedSize(32, 30)
+        self._close_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._close_button.setStyleSheet(
+            "QToolButton#GlassDialogClose{background:rgba(255,255,255,14);"
+            "border:1px solid rgba(255,255,255,32);border-radius:11px;"
+            "color:" + QColor(UI["fg"]).name() + ";font-size:18px;}"
+            "QToolButton#GlassDialogClose:hover{background:rgba(229,72,77,185);color:white;}"
+        )
+        self._close_button.clicked.connect(self.reject)
+        title_layout.addWidget(self._close_button)
+        self._root_layout.addWidget(self._title_bar)
+
+        self._content = QWidget(self)
+        self._content.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.content_layout = QVBoxLayout(self._content)
+        self.content_layout.setContentsMargins(16, 12, 16, 12)
+        self.content_layout.setSpacing(10)
+        self._root_layout.addWidget(self._content, 1)
+
+        grip_row = QHBoxLayout()
+        grip_row.setContentsMargins(0, 0, 4, 2)
+        grip_row.addStretch(1)
+        self._size_grip = QSizeGrip(self)
+        self._size_grip.setFixedSize(14, 14)
+        grip_row.addWidget(self._size_grip)
+        self._root_layout.addLayout(grip_row)
+
+    def setWindowTitle(self, title):
+        super().setWindowTitle(title)
+        label = getattr(self, "_title_label", None)
+        if label is not None:
+            label.setText(title)
 
     def showEvent(self, event):
         super().showEvent(event)
@@ -287,6 +368,7 @@ class GlassDialog(QDialog):
             )
             if not ok:
                 print("[Harpye] Native dialog backdrop unavailable; see ~/.harpye/glass.log.", file=sys.stderr)
+
 
 SENS = re.compile(r"[?&#;](access_token|id_token|token|code|key|apikey|api_key|secret|password|passwd|pwd|session|sid|auth|sig|signature|otp|reset)=", re.I)
 def sensitive(u): return bool(SENS.search(u))          # such URLs are never saved to history / session
@@ -571,7 +653,7 @@ class Win(QMainWindow):
 
     def downloads(s):
         d = GlassDialog(s); d.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose); d.setWindowTitle("Downloads"); d.resize(520, 360)
-        l = QListWidget(); QVBoxLayout(d).addWidget(l)
+        l = QListWidget(); d.content_layout.addWidget(l)
         def fill():
             l.clear()
             for x in reversed(DLS):
@@ -590,7 +672,7 @@ class Win(QMainWindow):
         DB.commit(); s.say(m, 2500)
 
     def listing(s, kind):                       # kind is only ever "history" or "bookmarks"
-        d = GlassDialog(s); d.setWindowTitle(tx("Histórico", "History") if kind == "history" else tx("Favoritos", "Bookmarks")); d.resize(560, 480); v = QVBoxLayout(d)
+        d = GlassDialog(s); d.setWindowTitle(tx("Histórico", "History") if kind == "history" else tx("Favoritos", "Bookmarks")); d.resize(560, 480); v = d.content_layout
         f, l = QLineEdit(placeholderText=tx("Filtrar", "Filter")), QListWidget(); v.addWidget(f); v.addWidget(l)
         def fill():
             l.clear(); q = f"%{f.text()}%"
@@ -634,6 +716,8 @@ class Settings(GlassDialog):
         s.resize(min(760, max_w), min(720, max_h))
         settings_qss = sub(sub(QSS) + """
             QDialog#SettingsDialog { background: rgba(12,14,20,38); color: @FG@; border: 1px solid rgba(255,255,255,42); border-radius: 22px; }
+            QFrame#GlassDialogTitleBar { background: rgba(255,255,255,12); border-bottom: 1px solid rgba(255,255,255,32); }
+            QToolButton#GlassDialogClose { background: rgba(255,255,255,14); border: 1px solid rgba(255,255,255,32); border-radius: 11px; }
             QDialog#SettingsDialog QGroupBox { background: qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 rgba(255,255,255,12),stop:0.55 rgba(255,255,255,5),stop:1 rgba(255,255,255,9)); border: 1px solid rgba(255,255,255,38); border-radius: 17px; margin-top: 12px; padding: 14px 10px 10px; }
             QDialog#SettingsDialog QGroupBox::title { subcontrol-origin: margin; left: 14px; padding: 0 7px; }
             QDialog#SettingsDialog QTabWidget::pane { background: rgba(255,255,255,7); border: 1px solid rgba(255,255,255,38); border-radius: 17px; }
@@ -656,7 +740,7 @@ class Settings(GlassDialog):
         tabs.setUsesScrollButtons(True)
         tabs.setMinimumWidth(0)
         tabs.tabBar().setExpanding(False)
-        lay = QVBoxLayout(s)
+        lay = s.content_layout
         lay.setContentsMargins(18, 18, 18, 14)
         lay.setSpacing(12)
         lay.addWidget(tabs)
