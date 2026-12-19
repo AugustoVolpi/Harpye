@@ -42,24 +42,14 @@ LOGO = ('<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" fill="#8b7b
         '<path d="M31 54 8 12l17 9 6 16z"/><path d="M33 54 56 12l-17 9-6 16z"/>'
         '<path d="M28 50 14 26l11 6z" opacity=".45"/><path d="M36 50 50 26l-11 6z" opacity=".45"/>'
         '<circle cx="32" cy="17" r="4"/></svg>')
-NT = """html{height:100%;background:@BGL@;color:@FG@;font:16px "@FONT@",system-ui,sans-serif}*{box-sizing:border-box}
-body{margin:0;min-height:100%;background:transparent}.home{min-height:100vh;display:grid;place-items:center;padding:48px 20px;position:relative}
-.hero{width:min(760px,94vw);padding:clamp(28px,6vw,64px);border:1px solid rgba(@W@,.16);border-radius:30px;background:rgba(@W@,.055);box-shadow:0 28px 90px rgba(0,0,0,.22),inset 0 1px 0 rgba(@W@,.12);text-align:center}
-svg{width:64px;filter:drop-shadow(0 6px 22px rgba(@AR@,.32))}h1{font-weight:300;letter-spacing:.42em;margin:.25em 0 .35em;text-indent:.42em;font-size:clamp(25px,4vw,34px)}
-.tagline{margin:0 0 34px;color:rgba(@FG@,.68);font-size:14px;letter-spacing:.02em}
-form{position:relative;width:100%;margin:0 auto 38px}input{width:100%;padding:18px 24px 18px 54px;border-radius:18px;color:inherit;font:inherit;outline:0;background:rgba(@W@,.075);border:1px solid rgba(@W@,.18);box-shadow:inset 0 1px 0 rgba(@W@,.1);transition:border-color .2s,box-shadow .2s,background .2s}
-input:focus{border-color:@A@;background:rgba(@W@,.11);box-shadow:0 0 0 4px rgba(@AR@,.15),0 12px 34px rgba(0,0,0,.16)}
-.search-icon{position:absolute;left:21px;top:50%;transform:translateY(-55%);font-size:25px;opacity:.65}
-.section-label{text-align:left;font-size:10px;letter-spacing:.18em;color:rgba(@FG@,.48);margin:0 0 13px 3px}
-.shortcuts{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}.shortcut{min-width:0;display:flex;flex-direction:column;align-items:center;gap:10px;padding:15px 6px;border:1px solid rgba(@W@,.1);border-radius:16px;color:inherit;text-decoration:none;font-size:12px;background:rgba(@W@,.035);transition:transform .2s,border-color .2s,background .2s}
-.shortcut:hover{transform:translateY(-3px);border-color:rgba(@AR@,.55);background:rgba(@W@,.09)}
-.glyph{width:38px;height:38px;display:grid;place-items:center;border-radius:13px;background:rgba(@AR@,.17);color:@FG@;font-weight:650;font-size:16px}
-footer{display:flex;justify-content:space-between;gap:12px;margin-top:34px;padding-top:18px;border-top:1px solid rgba(@W@,.1);font-size:10px;letter-spacing:.1em;color:rgba(@FG@,.42)}
-@media(max-width:560px){.hero{padding:28px 18px;border-radius:22px}.shortcuts{grid-template-columns:repeat(3,minmax(0,1fr))}footer{font-size:9px}}
-"""
-NT1 = """form{animation:up .65s cubic-bezier(.2,.8,.2,1) both}.hero{backdrop-filter:blur(22px)}
-@keyframes up{from{opacity:0;transform:translateY(12px)}}@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}"""
-NT2 = """.au{position:fixed;inset:-25%;z-index:-1;filter:blur(70px);background:radial-gradient(40% 40% at 30% 40%,rgba(@AR@,.42),transparent),radial-gradient(35% 35% at 70% 60%,rgba(120,200,255,.22),transparent);animation:dr 18s ease-in-out infinite alternate}@keyframes dr{to{transform:translate(4%,3%) rotate(7deg) scale(1.1)}}"""
+NT = """html{height:100%;background:@BGL@;color:@FG@;font:16px "@FONT@",system-ui,sans-serif}body{margin:0;height:100%;display:grid;place-items:center}
+form{width:min(580px,88vw);text-align:center}svg{width:76px}h1{font-weight:300;letter-spacing:.4em;margin:.3em 0 1em;text-indent:.4em}
+input{width:100%;box-sizing:border-box;padding:15px 24px;border-radius:30px;color:inherit;font:inherit;outline:0;background:rgba(@W@,.07);border:1px solid rgba(@W@,.16)}input:focus{border-color:@A@}"""
+NT1 = """form{animation:up .7s cubic-bezier(.2,.8,.2,1) both}svg{filter:drop-shadow(0 6px 22px rgba(@AR@,.5))}
+input{backdrop-filter:blur(18px);box-shadow:inset 0 1px 0 rgba(@W@,.12),0 14px 40px rgba(0,0,0,.3);transition:border-color .25s,box-shadow .25s,background .25s}
+input:focus{background:rgba(@W@,.1);box-shadow:inset 0 1px 0 rgba(@W@,.16),0 0 0 4px rgba(@AR@,.22),0 14px 40px rgba(0,0,0,.3)}
+@keyframes up{from{opacity:0;transform:translateY(14px)}}@media(prefers-reduced-motion:reduce){*{animation:none!important}}"""
+NT2 = """.au{position:fixed;inset:-25%;z-index:-1;filter:blur(70px);background:radial-gradient(40% 40% at 30% 40%,rgba(@AR@,.45),transparent),radial-gradient(35% 35% at 70% 60%,rgba(120,200,255,.25),transparent);animation:dr 16s ease-in-out infinite alternate}@keyframes dr{to{transform:translate(5%,4%) rotate(8deg) scale(1.12)}}"""
 QSS = """QMainWindow,QDialog,QStatusBar,QTabBar,QTabWidget::pane{background:@BG@;color:@FG@;border:0}
 QLabel,QCheckBox{color:@FG@}
 QToolBar{background:qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 rgba(@W@,@G1@),stop:1 rgba(@W@,@G2@));border:0;border-bottom:1px solid rgba(@W@,@GH@);padding:@PAD@px 8px;spacing:6px}
@@ -135,38 +125,16 @@ def sub(t):                       # fill @TOKENS@ in the stylesheet / new-tab CS
     return t
 
 def newtab():
-    """Local, dependency-free start page. Google remains the default search provider."""
     fx, L = UI["newtab"], []
-    if UI["bgimg"]:
-        L.append(f"url('{QUrl.fromLocalFile(UI['bgimg']).toString()}') center/cover fixed")
-    if fx:
-        L.append("radial-gradient(640px 420px at 50% 36%,rgba(@AR@,.22),transparent 72%)")
+    if UI["bgimg"]: L.append(f"url('{QUrl.fromLocalFile(UI['bgimg']).toString()}') center/cover fixed")
+    if fx == 1: L.append("radial-gradient(640px 420px at 50% 40%,rgba(@AR@,.24),transparent 70%)")
     css = (NT + (NT1 if fx else "") + (NT2 if fx == 2 else "")).replace("@BGL@", ",".join(L + ["@BG@"]))
-    head = (LOGO + "<h1>HARPYE</h1>") if UI["logo"] else "<h1>Bem-vindo ao Harpye</h1>"
+    head = (LOGO + "<h1>HARPYE</h1>") if UI["logo"] else ""
     mode = "light" if QColor(UI["bg"]).lightness() > 140 else "dark"
-    shortcuts = [
-        ("G", "Google", "https://www.google.com/"),
-        ("Y", "YouTube", "https://www.youtube.com/"),
-        ("M", "Gmail", "https://mail.google.com/"),
-        ("D", "Drive", "https://drive.google.com/"),
-        ("I", "Imagens", "https://images.google.com/"),
-        ("N", "Notícias", "https://news.google.com/"),
-    ]
-    cards = "".join(
-        f"<a class='shortcut' href='{url}'><span class='glyph'>{letter}</span><span>{name}</span></a>"
-        for letter, name, url in shortcuts
-    )
-    return (f"<title>Harpye — Nova aba</title><meta name=viewport content='width=device-width,initial-scale=1'>"
-            f"<meta name=color-scheme content={mode}><style>" + sub(css) + "</style>"
-            + ("<div class=au></div>" if fx == 2 else "")
-            + "<main class='home'><section class='hero'>" + head
-            + "<p class='tagline'>Seu espaço na internet. Rápido, simples e privado.</p>"
-            + "<form action='https://www.google.com/search' method='get'>"
-            + "<span class='search-icon'>⌕</span><input name=q placeholder='Pesquisar no Google ou digitar um endereço' "
-            + "autofocus autocomplete=off aria-label='Pesquisar no Google'></form>"
-            + "<div class='section-label'>ACESSO RÁPIDO</div><nav class='shortcuts' aria-label='Sites favoritos'>"
-            + cards + "</nav><footer><span>HARPYE</span><span>Menos distração. Mais controle.</span></footer>"
-            + "</section></main>");
+    return (f"<title>New tab</title><meta name=viewport content='width=device-width'><meta name=color-scheme content={mode}>"
+            "<style>" + sub(css) + "</style>" + ("<div class=au></div>" if fx == 2 else "")
+            + "<form action='https://www.google.com/search'>" + head
+            + "<input name=q placeholder='Search Google' autofocus autocomplete=off></form>")
 
 def apply_ui():
     app = QApplication.instance(); app.setFont(QFont(UI["font"], UI["fsize"])); app.setStyleSheet(sub(QSS))
