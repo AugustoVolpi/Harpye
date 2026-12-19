@@ -13,7 +13,7 @@ from PyQt6.QtWebEngineWidgets import QWebEngineView
 HTML = r"""<!doctype html><meta charset=utf-8><style>
 :root{
   /* ================= LIQUID GLASS - calibre aqui ================= */
-  --glass-tint:rgba(24,26,36,.34);         /* cor + transparencia do vidro (alpha menor = mais transparente) */
+  --glass-tint:rgba(24,26,36,var(--glass-alpha,.30));         /* cor + transparencia do vidro (alpha menor = mais transparente) */
   --glass-tint-bright:rgba(10,12,20,.55);  /* usada automaticamente sobre sites claros (contraste) */
   --glass-blur:24px;                       /* desfoque do fallback: blur(24px) saturate(180%) */
   --glass-blur-refract:5px;                /* desfoque quando a refracao SVG esta ativa */
@@ -46,6 +46,13 @@ body.hid .r{transform:translateY(-130%);opacity:0;pointer-events:none}
              linear-gradient(115deg,rgba(255,255,255,.13),transparent 36%,rgba(150,180,255,.055) 72%,transparent)}
 .g:hover{box-shadow:0 22px 56px rgba(0,0,0,.32),0 4px 12px rgba(0,0,0,.18),inset 0 1px 1px rgba(255,255,255,.38),inset 0 -1px 1px rgba(255,255,255,.12)}
 .g:hover::after{opacity:1}
+.g{animation:glass-arrive .72s cubic-bezier(.2,.8,.2,1) both}
+#r1{animation-delay:.02s}#r2{animation-delay:.09s}
+@keyframes glass-arrive{from{opacity:0;transform:translateY(-10px) scale(.985);filter:blur(8px)}to{opacity:1;transform:translateY(0) scale(1);filter:blur(0)}}
+.tab{animation:tab-enter .42s var(--spring) both}
+@keyframes tab-enter{from{opacity:0;transform:translateY(7px) scale(.96)}to{opacity:1;transform:translateY(0) scale(1)}}
+#lens{background:linear-gradient(120deg,rgba(255,255,255,.26),rgba(255,255,255,.075) 48%,rgba(255,255,255,.18));backdrop-filter:blur(14px) saturate(190%)}
+#addr:focus-within{box-shadow:0 18px 50px rgba(0,0,0,.3),inset 0 0 0 1px rgba(255,255,255,.28),inset 0 1px 0 rgba(255,255,255,.45)}
 @media(prefers-reduced-motion:reduce){.g,.r,.b,#lens{transition:none!important}.pop{animation:none!important}}
 #tabs{flex:1;display:flex;align-items:center;gap:4px;padding:5px;overflow:hidden}
 .tab{position:relative;z-index:2;flex:0 1 200px;min-width:56px;height:32px;display:flex;align-items:center;gap:8px;padding:0 10px;border-radius:16px;color:var(--text-dim);text-shadow:0 1px 2px rgba(0,0,0,.5);transition:color .2s,background .2s}
@@ -99,7 +106,7 @@ function tryHide(){if(document.activeElement===A||document.querySelector('.g:hov
  document.body.classList.add('hid');setTimeout(()=>{if(document.body.classList.contains('hid')){hm=true;fit()}},700)}
 $('#hot').addEventListener('pointerenter',()=>show());
 addEventListener('resize',()=>requestAnimationFrame(fit));
-function S(st){document.body.classList.toggle('nr',!st.refr);document.body.classList.toggle('bad',!!st.bad);document.documentElement.style.setProperty('--p',st.p);
+function S(st){document.documentElement.style.setProperty('--glass-alpha',String(st.alpha??.30));A.placeholder=st.lang==='en'?'Search Google or enter URL':'Pesquisar no Google ou digitar URL';document.body.classList.toggle('nr',!st.refr);document.body.classList.toggle('bad',!!st.bad);document.documentElement.style.setProperty('--p',st.p);
  $('#bk').classList.toggle('off',!st.b);$('#fw').classList.toggle('off',!st.f);if(document.activeElement!==A)A.value=st.url;
  const T=$('#tabs');T.querySelectorAll('.tab').forEach(e=>e.remove());
  st.tabs.forEach((t,i)=>{const e=document.createElement('div');e.className='tab'+(i==st.cur?' on':'')+(st.tabs.length>n0&&i==st.tabs.length-1?' pop':'');
