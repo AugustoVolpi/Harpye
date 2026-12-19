@@ -104,7 +104,7 @@ function rr(x,y,w,h,r){r=Math.min(r,h/2,w/2);return `M${x+r} ${y}H${x+w-r}A${r} 
 function fit(){const G=[...document.querySelectorAll('.g')];G.forEach(lens);
  const B=G.map(g=>{const p=g.parentElement;return [p.offsetLeft+g.offsetLeft,p.offsetTop+g.offsetTop,g.offsetWidth,g.offsetHeight]}),R=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--radius'))||22;
  $('#bd').style.clipPath="path('"+B.map(b=>rr(...b,R)).join('')+"')";           // snapshot visible only under the pills
- const panelData=B.map(b=>b.join(',')).join(';');
+ const panelData=hm?'':B.map(b=>b.join(',')).join(';');
  if(panelData!==lastPanels){lastPanels=panelData;cmd('panels',panelData)}
  const m=hm?`0,0,${innerWidth},8`:B.map(b=>[b[0]-6,b[1]-6,b[2]+12,b[3]+14].join(',')).join(';');
  if(m!=lastM){lastM=m;cmd('mask',m)}}
@@ -172,7 +172,7 @@ class GlassCanvas(QWidget):
             path = self._rounded(rect)
             p.save()
             p.setClipPath(path)
-            p.fillPath(path, QColor(255, 255, 255, 18 if self._dark else 55))
+            p.fillPath(path, QBrush(QColor(255, 255, 255, 18 if self._dark else 55)))
 
             top = QLinearGradient(rect.topLeft(), rect.bottomRight())
             top.setColorAt(0.0, QColor(255, 255, 255, 28 if self._dark else 34))
