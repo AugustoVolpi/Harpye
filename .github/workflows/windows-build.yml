@@ -35,4 +35,4 @@ jobs:
         run: choco install innosetup --yes --no-progress
       - name: Compile the installer
         shell: pwsh
-        run: '& "$env:ProgramFiles(x86)\\Inno Setup 6\\ISCC.exe" harpye.iss'
+        run: '& "$env:ProgramFiles(x86)\Inno Setup 6\ISCC.exe" harpye.iss'
