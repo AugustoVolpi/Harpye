@@ -17,6 +17,7 @@ Harpye is a lightweight, privacy-focused desktop web browser for Windows, built 
 - Tab freezing and discarding to keep memory use low
 - Settings panel with Econômico, Equilibrado, Imersivo and Personalizado modes. Imersivo enables the frameless translucent glass interface, floating controls, live backdrop and advanced refraction effects on supported Windows systems; it uses more GPU resources and requires restarting the browser after changing profiles. Colors, transparency, typography, GPU options and privacy controls remain adjustable.
 - Optional *Liquid Glass* interface: frameless window with floating, auto-hiding tab and address bars
+- Animated New Tab wallpaper: smooth CSS liquid gradients/orbs, selectable color and preset, or custom image/GIF/MP4/WebM. Custom media loops silently and pauses when minimized or when a normal webpage is selected.
 
 ## Run from source
 
