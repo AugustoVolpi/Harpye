@@ -165,7 +165,7 @@ def newtab():
         else:
             wallpaper = f'<div class="wallpaper {UI["wallpaper_preset"]}" aria-hidden="true"><i></i><i></i><i></i></div>'
     wp_css = """
-html,body{background:transparent}
+body{background:transparent}
 body{position:relative;isolation:isolate}
 form{position:relative;z-index:2}
 .wallpaper{position:fixed;z-index:0;inset:0;overflow:hidden;pointer-events:none;contain:strict;background:transparent}
