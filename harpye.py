@@ -540,7 +540,7 @@ class Settings(QDialog):
         s.setWindowTitle(s.tr("Configurações do Harpye", "Harpye Settings"))
         s.resize(740, 700)
         s.setMinimumSize(540, 480)
-        s.setStyleSheet(sub(sub(QSS) + """
+        settings_qss = sub(sub(QSS) + """
             QDialog#SettingsDialog { background: rgba(12,14,20,72); color: @FG@; }
             QDialog#SettingsDialog QGroupBox { background: rgba(255,255,255,9); border: 1px solid rgba(255,255,255,34); border-radius: 16px; margin-top: 12px; padding: 14px 10px 10px; }
             QDialog#SettingsDialog QGroupBox::title { subcontrol-origin: margin; left: 14px; padding: 0 7px; }
@@ -553,7 +553,10 @@ class Settings(QDialog):
             QDialog#SettingsDialog QScrollBar:vertical { width: 8px; background: transparent; margin: 4px 1px; }
             QDialog#SettingsDialog QScrollBar::handle:vertical { background: rgba(255,255,255,72); border-radius: 4px; min-height: 24px; }
             QDialog#SettingsDialog QScrollBar:horizontal { height: 0; }
-        """))
+        """)
+        if QColor(UI["bg"]).lightness() > 140:
+            settings_qss = settings_qss.replace("rgba(12,14,20,72)", "rgba(245,247,252,190)")
+        s.setStyleSheet(settings_qss)
         s.ctl = {}
 
         tabs = QTabWidget()
@@ -620,10 +623,10 @@ class Settings(QDialog):
         ap = section(a, tr("Modo de uso","Usage mode"))
         C = s.add
         C(ap, tr("Perfil","Profile"), "preset", "combo", [
-            ("Econômico", "lite"),
-            ("Equilibrado", "balanced"),
-            ("Imersivo", "max"),
-            ("Personalizado", "custom")
+            (tr("Econômico", "Economy"), "lite"),
+            (tr("Equilibrado", "Balanced"), "balanced"),
+            (tr("Imersivo", "Immersive"), "max"),
+            (tr("Personalizado", "Custom"), "custom")
         ])
         s.profile_note = QLabel()
         s.profile_note.setWordWrap(True)
@@ -631,7 +634,7 @@ class Settings(QDialog):
         ap.addRow("", s.profile_note)
 
         ac = section(a, tr("Cores e transparência","Color and transparency"))
-        C(ac, tr("Tema","Theme"), "theme", "combo", [("Escuro", "dark"), ("Preto AMOLED", "amoled"), ("Claro", "light"), ("Personalizado", "custom")])
+        C(ac, tr("Tema","Theme"), "theme", "combo", [(tr("Escuro", "Dark"), "dark"), (tr("Preto AMOLED", "AMOLED black"), "amoled"), (tr("Claro", "Light"), "light"), (tr("Personalizado", "Custom"), "custom")])
         C(ac, tr("Cor de destaque","Accent color"), "accent", "color")
         sw = QWidget()
         h = QHBoxLayout(sw)
@@ -700,7 +703,14 @@ class Settings(QDialog):
         C(pv, tr("Bloquear rastreadores e anúncios","Block trackers and ads"), "block", "check")
         C(pv, tr("Bloquear cookies de terceiros","Block third-party cookies"), "nocookie3", "check")
         C(pv, tr("Salvar histórico de navegação","Save browsing history"), "savehist", "check")
-        engine = QLabel(engine_text())
+        engine_text_value = engine_text()
+        if UI["language"] == "en":
+            engine_text_value = (engine_text_value.replace("Motor:", "Engine:")
+                                 .replace("lançado por volta de", "released around")
+                                 .replace("Um navegador só é seguro com o motor atualizado:", "A browser is only as secure as its updated engine:")
+                                 .replace("refaça o build com o PyQt6-WebEngine mais novo a cada 1-2 meses.", "rebuild with the latest PyQt6-WebEngine every 1-2 months.")
+                                 .replace("versão desconhecida", "unknown version"))
+        engine = QLabel(engine_text_value)
         engine.setWordWrap(True)
         engine.setStyleSheet("color:rgba(128,128,128,220);padding:4px")
         pv.addRow(tr("Motor do navegador","Browser engine"), engine)
