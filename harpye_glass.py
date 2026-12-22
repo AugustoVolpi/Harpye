@@ -91,6 +91,39 @@ body.bright .g{background:linear-gradient(145deg,rgba(255,255,255,.38),rgba(255,
 #addr:focus-within{border-color:rgba(255,255,255,.48);background:linear-gradient(125deg,rgba(255,255,255,.19),rgba(255,255,255,.075) 48%,rgba(0,0,0,.035));
   box-shadow:0 14px 38px rgba(0,0,0,.22),inset 0 0 0 1px rgba(255,255,255,.24),inset 0 1px 0 rgba(255,255,255,.46),0 0 0 3px color-mix(in srgb,var(--accent) 18%,transparent)}
 @media(prefers-reduced-motion:reduce){.g,.r,.b,#lens{transition:none!important}.pop{animation:none!important}}
+/* Expo Glass Effects — camada óptica adicional para o chrome do Harpye. */
+.g{background:
+  radial-gradient(260px circle at var(--mx,50%) var(--my,0%),rgba(255,255,255,.105),transparent 68%),
+  linear-gradient(155deg,rgba(255,255,255,.13),rgba(255,255,255,.035) 52%,rgba(8,12,24,.075));
+  border-color:rgba(255,255,255,.24);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.28),inset 0 -1px 0 rgba(0,0,0,.14),0 14px 36px rgba(0,0,0,.18),0 2px 8px rgba(0,0,0,.08)}
+.g:hover{filter:brightness(1.055) saturate(1.08)}
+body.bright .g{background:
+  radial-gradient(260px circle at var(--mx,50%) var(--my,0%),rgba(255,255,255,.34),transparent 68%),
+  linear-gradient(155deg,rgba(255,255,255,.48),rgba(255,255,255,.16) 52%,rgba(210,218,238,.10));
+  border-color:rgba(255,255,255,.62)}
+#tabs{background-image:linear-gradient(115deg,rgba(255,255,255,.035),transparent 35%,rgba(255,255,255,.045));}
+.tab{border:1px solid transparent;transition:color .24s,background .28s,border-color .28s,transform .38s var(--spring),box-shadow .28s}
+.tab:hover{border-color:rgba(255,255,255,.16);background:linear-gradient(135deg,rgba(255,255,255,.16),rgba(255,255,255,.045));box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 3px 12px rgba(0,0,0,.08)}
+.tab.on{background:linear-gradient(135deg,rgba(255,255,255,.105),rgba(255,255,255,.025));text-shadow:0 1px 3px rgba(0,0,0,.42)}
+.tab img{box-shadow:0 1px 4px rgba(0,0,0,.22)}
+.tab i{transition:opacity .2s,background .2s,transform .2s}
+.tab i:hover{transform:scale(1.12)}
+#lens{background:linear-gradient(115deg,rgba(255,255,255,.23),rgba(255,255,255,.065) 42%,rgba(255,255,255,.18));border:1px solid rgba(255,255,255,.24);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.42),inset 0 -1px 0 rgba(255,255,255,.06),0 4px 16px rgba(0,0,0,.12),0 0 18px rgba(255,255,255,.045)}
+#lens::after{content:"";position:absolute;left:12%;right:12%;top:1px;height:1px;pointer-events:none;background:linear-gradient(90deg,transparent,rgba(255,255,255,.8),transparent);opacity:.72}
+#nav,#menu,#win{background-color:rgba(255,255,255,.018)}
+#nav .b,#menu .b,#win .b{margin:0 1px}
+#addr{background-image:radial-gradient(340px circle at var(--mx,50%) var(--my,0%),rgba(255,255,255,.10),transparent 72%),linear-gradient(125deg,rgba(255,255,255,.11),rgba(255,255,255,.025) 55%,rgba(0,0,0,.045))}
+#addr:focus-within{transform:translateY(-1px);transition:transform .3s var(--spring),border-color .28s,box-shadow .28s,background .28s}
+#a::placeholder{color:var(--text-dim);opacity:.72}
+.b{background-image:radial-gradient(100px circle at var(--mx,50%) var(--my,0%),rgba(255,255,255,.15),transparent 72%),linear-gradient(145deg,rgba(255,255,255,.12),rgba(255,255,255,.025) 58%,rgba(0,0,0,.05))}
+.b:focus-visible{box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 22%,transparent),inset 0 1px 0 rgba(255,255,255,.3)}
+body.bright .tab:hover{background:linear-gradient(135deg,rgba(255,255,255,.48),rgba(255,255,255,.16));border-color:rgba(255,255,255,.5)}
+body.bright .tab.on{background:rgba(255,255,255,.26)}
+body.bright #lens{background:linear-gradient(115deg,rgba(255,255,255,.68),rgba(255,255,255,.26));border-color:rgba(255,255,255,.72)}
+body.bright #addr{background-image:radial-gradient(340px circle at var(--mx,50%) var(--my,0%),rgba(255,255,255,.35),transparent 72%),linear-gradient(125deg,rgba(255,255,255,.46),rgba(255,255,255,.14) 55%,rgba(0,0,0,.025))}
+@media(prefers-reduced-motion:reduce){.tab,.b,#addr,.g{transition:none!important;animation:none!important}}
 #tabs{flex:1;display:flex;align-items:center;gap:4px;padding:5px;overflow:hidden}
 .tab{position:relative;z-index:2;flex:0 1 200px;min-width:56px;height:32px;display:flex;align-items:center;gap:8px;padding:0 10px;border-radius:16px;color:var(--text-dim);text-shadow:0 1px 2px rgba(0,0,0,.5);transition:color .2s,background .2s}
 .tab:hover{background:rgba(255,255,255,.10)}.tab.on{color:var(--text)}
