@@ -121,14 +121,19 @@ body.bright .tab.on{background:rgba(255,255,255,.26)}
 body.bright #lens{background:linear-gradient(115deg,rgba(255,255,255,.68),rgba(255,255,255,.26));border-color:rgba(255,255,255,.72)}
 body.bright #addr{background-image:radial-gradient(340px circle at var(--mx,50%) var(--my,0%),rgba(255,255,255,.35),transparent 72%),linear-gradient(125deg,rgba(255,255,255,.46),rgba(255,255,255,.14) 55%,rgba(0,0,0,.025))}
 @media(prefers-reduced-motion:reduce){.tab,.b,#addr,.g{transition:none!important;animation:none!important}}
-#tabs{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:4px;padding:5px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain}
+#tabs{position:relative;flex:1 1 0%;width:0;min-width:160px;display:flex;align-items:center;gap:5px;padding:5px;overflow-x:auto!important;overflow-y:hidden!important;scrollbar-width:none;overscroll-behavior-x:contain}
 #tabs::-webkit-scrollbar{display:none}
-.tab{position:relative;z-index:2;flex:0 0 clamp(112px,15vw,190px);min-width:112px;max-width:190px;height:32px;display:flex;align-items:center;gap:8px;padding:0 10px;border-radius:16px;color:var(--text-dim);text-shadow:0 1px 2px rgba(0,0,0,.5);transition:color .2s,background .2s}
+#win{flex:0 0 auto}
+#tabs>.tab{position:relative;z-index:3;display:flex!important;visibility:visible!important;opacity:1!important;flex:0 0 168px;width:168px;min-width:112px;max-width:190px;height:32px;align-items:center;gap:8px;padding:0 10px;border-radius:16px;color:#f5f7ff;text-shadow:0 1px 2px rgba(0,0,0,.5);transition:color .2s,background .2s;border:1px solid rgba(255,255,255,.17);background:linear-gradient(145deg,rgba(255,255,255,.12),rgba(255,255,255,.035))}
+#tabs>.tab>span{display:block;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#f5f7ff;opacity:1;font-size:13px;font-weight:600}
+#tabs>.tab>img{display:block;flex:none;width:16px;height:16px;visibility:visible;opacity:1}
+#tabs>.tab>i{display:block;flex:none;color:#f5f7ff}
+#tabs>.tab.on{background:linear-gradient(145deg,rgba(145,132,255,.34),rgba(255,255,255,.10));border-color:rgba(207,201,255,.58);box-shadow:inset 0 1px 0 rgba(255,255,255,.34),0 3px 12px rgba(0,0,0,.15)}
 .tab:hover{background:rgba(255,255,255,.10)}.tab.on{color:var(--text)}
 .tab img{width:16px;height:16px;border-radius:4px;flex:none}.tab span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
 .tab i{font-style:normal;width:18px;height:18px;line-height:18px;text-align:center;border-radius:9px;opacity:0;font-size:11px}.tab:hover i,.tab.on i{opacity:.8}.tab i:hover{background:rgba(255,255,255,.22);opacity:1}
 .pop{animation:pop .55s var(--spring)}@keyframes pop{from{transform:scale(.5);opacity:0}}
-#lens{position:absolute;z-index:1;top:6px;height:32px;border-radius:16px;background:rgba(255,255,255,.055);-webkit-backdrop-filter:blur(18px) saturate(180%) brightness(1.1);backdrop-filter:blur(18px) saturate(180%) brightness(1.1);box-shadow:inset 0 1px 1px rgba(255,255,255,.25),0 2px 8px rgba(0,0,0,.08);transition:left .55s var(--spring),width .55s var(--spring)}
+#lens{position:absolute;z-index:1;pointer-events:none;top:6px;height:32px;border-radius:16px;background:rgba(255,255,255,.055);-webkit-backdrop-filter:blur(18px) saturate(180%) brightness(1.1);backdrop-filter:blur(18px) saturate(180%) brightness(1.1);box-shadow:inset 0 1px 1px rgba(255,255,255,.25),0 2px 8px rgba(0,0,0,.08);transition:left .55s var(--spring),width .55s var(--spring)}
 .row{display:flex;align-items:center;gap:2px;padding:0 6px}
 .b{position:relative;isolation:isolate;overflow:hidden;z-index:2;width:36px;height:36px;flex:none;border-radius:18px;display:grid;place-items:center;
   color:var(--text);font-size:17px;font-weight:500;text-shadow:0 1px 2px rgba(0,0,0,.38);
@@ -204,24 +209,41 @@ function tryHide(){
 }
 $('#hot').addEventListener('pointerenter',()=>show());
 addEventListener('resize',()=>requestAnimationFrame(fit));
+function renderTabs(items,current,language){
+ const T=$('#tabs'),existing=[...T.querySelectorAll('.tab')];
+ for(let i=items.length;i<existing.length;i++)existing[i].remove();
+ items.forEach((t,i)=>{
+  let e=T.querySelector('.tab[data-index="'+i+'"]');
+  if(!e){
+   e=document.createElement('div');e.className='tab';e.dataset.index=i;
+   const img=document.createElement('img'),label=document.createElement('span'),close=document.createElement('i');
+   close.textContent='×';e.append(img,label,close);T.appendChild(e);
+  }
+  e.dataset.c='sel';e.dataset.a=i;e.dataset.index=i;
+  const img=e.querySelector('img'),label=e.querySelector('span'),close=e.querySelector('i');
+  const src=t.i||'';
+  if(src&&img.getAttribute('src')!==src)img.setAttribute('src',src);
+  label.textContent=t.t||(language==='en'?'New tab':'Nova aba');
+  e.title=label.textContent;
+  close.dataset.c='close';close.dataset.a=i;close.setAttribute('aria-label',language==='en'?'Close tab':'Fechar aba');
+  e.classList.toggle('on',i===current);
+ });
+ const active=T.querySelector('.tab.on');
+ if(active&&current!==lastActive){
+  const left=active.offsetLeft-T.offsetLeft,right=left+active.offsetWidth;
+  if(left<T.scrollLeft)T.scrollLeft=left;
+  else if(right>T.scrollLeft+T.clientWidth)T.scrollLeft=right-T.clientWidth;
+ }
+ lastActive=current;
+}
 function S(st){document.documentElement.style.setProperty('--glass-alpha',String(Math.min(.25,Math.max(.08,Number(st.alpha??.08)))));A.placeholder=st.lang==='en'?'Search Google or enter URL':'Pesquisar no Google ou digitar URL';document.body.classList.toggle('nr',!st.refr);document.body.classList.toggle('bad',!!st.bad);document.documentElement.style.setProperty('--p',st.p);
  $('#bk').classList.toggle('off',!st.b);$('#fw').classList.toggle('off',!st.f);if(document.activeElement!==A)A.value=st.url;
- const T=$('#tabs'),tabsKey=JSON.stringify(st.tabs);
- if(tabsKey!==lastTabsKey){
-  T.querySelectorAll('.tab').forEach(e=>e.remove());
-  st.tabs.forEach((t,i)=>{const e=document.createElement('div');e.className='tab';e.dataset.c='sel';e.dataset.a=i;
-   e.innerHTML=`<img src="${t.i}"><span></span><i data-c="close" data-a="${i}">&#10005;</i>`;e.children[1].textContent=t.t||'Nova aba';T.appendChild(e)});
-  lastTabsKey=tabsKey;n0=st.tabs.length;
- }
- T.querySelectorAll('.tab').forEach((e,i)=>{e.classList.toggle('on',i===st.cur);e.dataset.a=i;const close=e.querySelector('i');if(close)close.dataset.a=i});
- if(st.cur!==lastActive){const active=T.querySelector('.tab.on');if(active){const left=active.offsetLeft-T.offsetLeft,right=left+active.offsetWidth;if(left<T.scrollLeft)T.scrollLeft=left;else if(right>T.scrollLeft+T.clientWidth)T.scrollLeft=right-T.clientWidth}lastActive=st.cur}
+ renderTabs(Array.isArray(st.tabs)?st.tabs:[],Number(st.cur)||0,st.lang||'pt-BR');
  const blank=!st.url,k=st.cur+'/'+st.tabs.length+'/'+(blank?'newtab':'page');canHide=!!st.auto;
- // Auto-hide applies to New Tab too: its own central Google search remains available.
- // When auto-hide is disabled, keep the chrome pinned exactly as before.
  if(!st.auto){document.body.classList.remove('hid');hm=false;clearTimeout(hideT)}
  else if(k!==lastK){show(1800)}
  wasBlank=blank;lastK=k;
- requestAnimationFrame(()=>{const on=T.querySelector('.on');if(on){const L=$('#lens');L.style.left=on.offsetLeft+'px';L.style.width=on.offsetWidth+'px'}fit()})}
+ requestAnimationFrame(()=>{const on=$('#tabs .tab.on');if(on){const L=$('#lens');L.style.left=on.offsetLeft+'px';L.style.width=on.offsetWidth+'px'}fit()})}
 function B(u,l){$('#bd').style.backgroundImage=`url(${u})`;document.body.classList.toggle('bright',l>150)}
 requestAnimationFrame(fit);
 </script>"""
