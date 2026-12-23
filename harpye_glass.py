@@ -65,10 +65,11 @@ body.bright{--glass-alpha:.25;--text:#171923;--text-dim:rgba(23,25,35,.72)}
 body.hid #bd{opacity:0}
 .r{position:absolute;left:14px;right:14px;display:flex;gap:10px;transition:transform .6s var(--spring),opacity .35s}
 #r1{top:8px;height:44px}#r2{top:62px;height:48px}
-body.hid .r{transform:translateY(-130%);opacity:0;pointer-events:none}
-#hot{position:fixed;left:0;right:0;top:0;height:8px;z-index:9;pointer-events:none}
+/* Auto-hide only the address/search row; keep the open-tab strip visible. */
+body.hid #r2{transform:translateY(-130%);opacity:0;pointer-events:none}
+#hot{position:fixed;left:14px;right:14px;top:52px;height:10px;z-index:9;pointer-events:none}
 body.hid #hot{pointer-events:auto}
-#hot::after{content:"";position:absolute;left:50%;top:2px;width:56px;height:3px;margin-left:-28px;border-radius:3px;background:rgba(255,255,255,.6);box-shadow:0 0 6px rgba(0,0,0,.5);opacity:0;transition:opacity .4s}
+#hot::after{content:"";position:absolute;left:50%;top:3px;width:52px;height:3px;margin-left:-26px;border-radius:3px;background:rgba(255,255,255,.72);box-shadow:0 0 8px rgba(0,0,0,.55);opacity:0;transition:opacity .25s}
 body.hid #hot::after{opacity:1}
 
 /* O QPainter do GlassCanvas desenha base, reflexos e bordas.
@@ -180,7 +181,7 @@ $('#tabs').addEventListener('mousedown',e=>{if(e.target.id=='tabs')cmd('drag')})
 $('#tabs').addEventListener('dblclick',e=>{if(e.target.id=='tabs')cmd('max')});
 A.addEventListener('keydown',e=>{if(e.key=='Enter'){cmd('go',A.value);A.blur()}});A.addEventListener('focus',()=>A.select());
 let mx=0,my=0,raf=0;document.addEventListener('pointermove',e=>{
- if(canHide&&document.body.classList.contains('hid')&&e.clientY<=12)show();
+ if(canHide&&document.body.classList.contains('hid')&&e.clientY>=50&&e.clientY<=66)show();
  else if(canHide&&!document.body.classList.contains('hid')){clearTimeout(hideT);hideT=setTimeout(tryHide,1600)}
  mx=e.clientX;my=e.clientY;if(!raf)raf=requestAnimationFrame(()=>{raf=0;const g=document.querySelector('.g:hover');if(g){const r=g.getBoundingClientRect();g.style.setProperty('--mx',mx-r.left+'px');g.style.setProperty('--my',my-r.top+'px')}})
 });
@@ -194,13 +195,21 @@ function lens(g,i){const S=+getComputedStyle(document.documentElement).getProper
  f.innerHTML=`<feImage href="${gmap(w,h,e,0)}" x="0" y="0" width="${w}" height="${h}" result="a"/><feImage href="${gmap(w,h,e,1)}" x="0" y="0" width="${w}" height="${h}" result="b"/><feComposite in="a" in2="b" operator="arithmetic" k1="1" k2="0" k3="0" k4="0" result="m"/><feDisplacementMap in="SourceGraphic" in2="m" scale="${S}" xChannelSelector="R" yChannelSelector="G"/>`;
  g.style.webkitBackdropFilter=g.style.backdropFilter=`url(#${id}) blur(var(--glass-blur-refract)) saturate(var(--glass-saturate))`}
 function rr(x,y,w,h,r){r=Math.min(r,h/2,w/2);return `M${x+r} ${y}H${x+w-r}A${r} ${r} 0 0 1 ${x+w} ${y+r}V${y+h-r}A${r} ${r} 0 0 1 ${x+w-r} ${y+h}H${x+r}A${r} ${r} 0 0 1 ${x} ${y+h-r}V${y+r}A${r} ${r} 0 0 1 ${x+r} ${y}Z`}
-function fit(){const G=[...document.querySelectorAll('.g')];G.forEach(lens);
- const B=G.map(g=>{const p=g.parentElement;return [p.offsetLeft+g.offsetLeft,p.offsetTop+g.offsetTop,g.offsetWidth,g.offsetHeight]}),R=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--radius'))||22;
- $('#bd').style.clipPath="path('"+B.map(b=>rr(...b,R)).join('')+"')";           // snapshot visible only under the pills
- const panelData=hm?'':B.map(b=>b.join(',')).join(';');
+function fit(){
+ const all=[...document.querySelectorAll('.g')];
+ /* In auto-hide mode, only the tab/window row remains interactive and painted. */
+ const G=hm?all.filter(g=>g.parentElement&&g.parentElement.id==='r1'):all;
+ G.forEach(lens);
+ const B=G.map(g=>{const r=g.getBoundingClientRect();return [Math.round(r.left),Math.round(r.top),Math.round(r.width),Math.round(r.height)]});
+ const R=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--radius'))||22;
+ $('#bd').style.clipPath="path('"+B.map(b=>rr(...b,R)).join('')+"')";
+ const panelData=B.map(b=>b.join(',')).join(';');
  if(panelData!==lastPanels){lastPanels=panelData;cmd('panels',panelData)}
- const m=hm?`0,0,${innerWidth},8`:B.map(b=>[b[0]-6,b[1]-6,b[2]+12,b[3]+14].join(',')).join(';');
- if(m!=lastM){lastM=m;cmd('mask',m)}}
+ const regions=B.map(b=>[b[0]-6,b[1]-6,b[2]+12,b[3]+14]);
+ if(hm){const h=$('#hot').getBoundingClientRect();regions.push([Math.round(h.left),Math.round(h.top),Math.round(h.width),Math.round(h.height)])}
+ const m=regions.map(b=>b.join(',')).join(';');
+ if(m!==lastM){lastM=m;cmd('mask',m)}
+}
 function show(ms){document.body.classList.remove('hid');hm=false;clearTimeout(hideT);if(canHide)hideT=setTimeout(tryHide,ms||1600);fit()}
 function tryHide(){
  if(document.activeElement===A)return hideT=setTimeout(tryHide,700);
@@ -259,9 +268,8 @@ class GlassCanvas(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         self.setStyleSheet("background:transparent;border:0")
-        self._shine = QTimer(self)
-        self._shine.timeout.connect(self._advance)
-        self._shine.start(42)
+        # Keep the specular highlight static. A permanent 24 FPS panel repaint
+        # can flicker on some Windows/QtWebEngine compositors and is not needed for glass.
 
     def set_theme(self, dark=True):
         dark = bool(dark)
@@ -573,7 +581,7 @@ class Chrome(QWebEngineView):
                 or (getattr(w, "glass_canvas", None) and w.glass_canvas.size() != c.size())): s.place()
         m = 0 if w.glass_auto() else s.H
         if m != s.mar: s.mar = m; c.layout().setContentsMargins(0, m, 0, 0)       # pinned bars push the page down
-        n = 500 if s.cur_h <= 10 else 220                                          # idle polling while the bars are hidden
+        n = 500 if s.cur_h <= 64 else 220                                          # idle polling with only the tab row visible
         if s.timer.interval() != n: s.timer.setInterval(n)
         if not v or not s.isVisible() or w.isMinimized() or not s._html_ready: return
         st = {"tabs": [{"t": w.tabs.tabText(i), "i": s.png(w.tabs.tabIcon(i))} for i in range(w.tabs.count())],
@@ -582,7 +590,7 @@ class Chrome(QWebEngineView):
         j = json.dumps(st)
         if j != s.last: s.last = j; s.page().runJavaScript(f"S({j})")
         sig = (j, int(v.page().scrollPosition().y()), v.width())
-        hidden = s.cur_h <= 10                                 # bars slid away: no snapshots needed
+        hidden = s.cur_h <= 64                                 # address row hidden; tabs remain visible
         settled = sig == s.prev; s.prev = sig                     # snapshot only after scrolling / loading settles
         if w.glass_auto() and not hidden and ((settled and sig != s.sig) or (w.glass_live() and time.monotonic() - s._last_snap >= .35)):
             s.sig = sig; s._last_snap = time.monotonic(); s.snap(v)
