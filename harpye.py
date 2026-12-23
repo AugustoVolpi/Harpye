@@ -153,44 +153,66 @@ def newtab():
     if fx == 1: L.append("radial-gradient(640px 420px at 50% 40%,rgba(@AR@,.24),transparent 70%)")
     # Transparent New Tab content lets the wallpaper sit beneath the Liquid Glass chrome.
     wallpaper = ""
+    wallpaper_rgb = QColor(UI["wallpaper_color"])
+    wallpaper_color = f"{wallpaper_rgb.red()},{wallpaper_rgb.green()},{wallpaper_rgb.blue()}"
     if UI["wallpaper_enabled"]:
         media = UI["wallpaper_file"]
         if media and os.path.isfile(media):
             media_url = html.escape(QUrl.fromLocalFile(media).toString(QUrl.ComponentFormattingOption.FullyEncoded), quote=True)
             ext = Path(media).suffix.lower()
             if ext in (".mp4", ".webm"):
-                wallpaper = f'<div class="wallpaper media"><video autoplay muted loop playsinline preload="metadata"><source src="{media_url}"></video></div>'
+                wallpaper = f'<div class="wallpaper media" data-kind="video:{media_url}" style="--wpr:{wallpaper_color}"><video autoplay muted loop playsinline preload="metadata" src="{media_url}"></video></div>'
             else:
-                wallpaper = f'<div class="wallpaper media"><img src="{media_url}" alt=""></div>'
+                wallpaper = f'<div class="wallpaper media" data-kind="image:{media_url}" style="--wpr:{wallpaper_color}"><img src="{media_url}" alt=""></div>'
         else:
-            wallpaper = f'<div class="wallpaper {UI["wallpaper_preset"]}" aria-hidden="true"><i></i><i></i><i></i></div>'
+            preset = UI["wallpaper_preset"]
+            wallpaper = f'<div class="wallpaper {preset}" data-kind="preset:{preset}" style="--wpr:{wallpaper_color}" aria-hidden="true"><i></i><i></i><i></i></div>'
     wp_css = """
-body{background:transparent}
-body{position:relative;isolation:isolate}
-form{position:relative;z-index:2}
-.wallpaper{position:fixed;z-index:0;inset:0;overflow:hidden;pointer-events:none;contain:strict;background:transparent}
-.wallpaper i{position:absolute;display:block;width:58vmax;height:58vmax;border-radius:50%;filter:blur(68px);opacity:.55;will-change:transform;transform:translate3d(0,0,0)}
-.wallpaper i:nth-child(1){left:-18%;top:-28%;background:radial-gradient(circle at 40% 40%,rgba(@WPR@,.95),transparent 68%);animation:wp-a 25s ease-in-out infinite alternate}
-.wallpaper i:nth-child(2){right:-20%;bottom:-38%;background:radial-gradient(circle at 45% 45%,rgba(60,170,255,.62),transparent 70%);animation:wp-b 31s ease-in-out infinite alternate}
-.wallpaper i:nth-child(3){left:34%;top:28%;width:42vmax;height:42vmax;background:radial-gradient(circle at 50% 50%,rgba(180,100,255,.42),transparent 70%);animation:wp-c 37s ease-in-out infinite alternate}
-.wallpaper.liquid i{filter:blur(82px);opacity:.68}
-.wallpaper.nebula{background:radial-gradient(ellipse at 50% 110%,rgba(@WPR@,.2),transparent 62%)}
-.wallpaper.nebula i{opacity:.36;filter:blur(95px)}
-.wallpaper.media img,.wallpaper.media video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.82}
-.wallpaper.media:after{content:"";position:absolute;inset:0;background:linear-gradient(135deg,rgba(5,8,18,.22),rgba(5,8,18,.08))}
-.wallpaper.paused i{animation-play-state:paused!important}
-.wallpaper.paused img{visibility:hidden}
-@keyframes wp-a{to{transform:translate3d(22vw,15vh,0) rotate(18deg) scale(1.12)}}
-@keyframes wp-b{to{transform:translate3d(-18vw,-12vh,0) rotate(-14deg) scale(1.08)}}
-@keyframes wp-c{to{transform:translate3d(8vw,-16vh,0) rotate(22deg) scale(.9)}}
-@media(prefers-reduced-motion:reduce){.wallpaper i{animation:none!important}.wallpaper video{display:none}}
+body{background:transparent;position:relative;isolation:isolate}
+form{position:relative;z-index:2;animation:none!important}
+.wallpaper{position:fixed;z-index:0;inset:0;overflow:hidden;pointer-events:none;contain:paint;background-color:transparent;background-repeat:no-repeat;background-size:cover}
+.wallpaper.aurora{background-image:radial-gradient(ellipse at 18% 18%,rgba(var(--wpr,139,123,255),.40),transparent 48%),radial-gradient(ellipse at 82% 72%,rgba(68,150,255,.22),transparent 50%),linear-gradient(145deg,#080d1a 0%,#101329 48%,#080b15 100%)}
+.wallpaper.liquid{background-image:radial-gradient(ellipse at 22% 26%,rgba(var(--wpr,139,123,255),.46),transparent 45%),radial-gradient(ellipse at 76% 68%,rgba(74,188,255,.24),transparent 48%),radial-gradient(ellipse at 54% 8%,rgba(190,130,255,.18),transparent 42%),linear-gradient(145deg,#090d1a,#11142a 55%,#090b16)}
+.wallpaper.nebula{background-image:radial-gradient(ellipse at 50% 110%,rgba(var(--wpr,139,123,255),.28),transparent 62%),radial-gradient(ellipse at 24% 24%,rgba(68,130,255,.16),transparent 52%),linear-gradient(150deg,#070a14,#111226 60%,#080a13)}
+/* Static gradient layers avoid large filtered transform surfaces that flicker on some Windows GPUs. */
+.wallpaper i{display:none!important}
+.wallpaper.media img,.wallpaper.media video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.88}
+.wallpaper.media:after{content:"";position:absolute;inset:0;background:linear-gradient(135deg,rgba(5,8,18,.20),rgba(5,8,18,.06))}
+.wallpaper.paused video{visibility:visible}
+.au{display:none!important;animation:none!important;transform:none!important}
+@media(prefers-reduced-motion:reduce){.wallpaper video{display:none}}
 """
-    color = QColor(UI["wallpaper_color"])
-    wp_css = wp_css.replace("@WPR@", f"{color.red()},{color.green()},{color.blue()}")
     css = (NT + (NT1 if fx else "") + (NT2 if fx == 2 else "") + wp_css).replace("@BGL@", ",".join(L + ["transparent"]))
     head = (LOGO + "<h1>HARPYE</h1>") if UI["logo"] else ""
     mode = "light" if QColor(UI["bg"]).lightness() > 140 else "dark"
-    script = "<script>function setWallpaperActive(on){const w=document.querySelector('.wallpaper');if(!w)return;w.classList.toggle('paused',!on);const v=w.querySelector('video');if(v){if(on&&!document.hidden){v.play().catch(()=>{});}else{v.pause();}}}document.addEventListener('visibilitychange',()=>setWallpaperActive(!document.hidden));</script>"
+    script = """<script>
+function setWallpaperActive(on){
+ const w=document.querySelector('.wallpaper');if(!w)return;
+ w.dataset.active=on?'1':'0';
+ const active=!!on&&!document.hidden;
+ w.classList.toggle('paused',!active);
+ const v=w.querySelector('video');
+ if(v){if(active){v.play().catch(()=>{});}else{v.pause();}}
+}
+function updateWallpaper(cfg){
+ let w=document.querySelector('.wallpaper');
+ if(!cfg.enabled){if(w)w.remove();return;}
+ if(!w){w=document.createElement('div');w.className='wallpaper';w.setAttribute('aria-hidden','true');document.body.insertBefore(w,document.body.firstChild);}
+ const kind=cfg.file?(cfg.video?'video:':'image:')+cfg.file:'preset:'+(cfg.preset||'aurora');
+ if(w.dataset.kind!==kind){
+  w.replaceChildren();
+  if(cfg.file){
+   if(cfg.video){const v=document.createElement('video');v.autoplay=true;v.muted=true;v.loop=true;v.playsInline=true;v.preload='metadata';v.src=cfg.file;w.appendChild(v);}
+   else{const img=document.createElement('img');img.alt='';img.src=cfg.file;w.appendChild(img);}
+  }else{for(let i=0;i<3;i++)w.appendChild(document.createElement('i'));}
+  w.dataset.kind=kind;
+ }
+ w.className='wallpaper '+(cfg.file?'media':(cfg.preset||'aurora'));
+ w.style.setProperty('--wpr',cfg.color||'139,123,255');
+ setWallpaperActive(w.dataset.active==='1');
+}
+document.addEventListener('visibilitychange',()=>{const w=document.querySelector('.wallpaper');if(w)setWallpaperActive(w.dataset.active==='1');});
+</script>"""
     return (f"<title>{tx('Nova aba', 'New tab')}</title><meta name=viewport content='width=device-width'><meta name=color-scheme content={mode}>"
             "<style>" + sub(css) + "</style>" + wallpaper + ("<div class=au></div>" if fx == 2 else "")
             + "<form action='https://www.google.com/search'>" + head
@@ -582,11 +604,22 @@ class Win(QMainWindow):
                 view.page().runJavaScript("setWallpaperActive(" + ("true" if active and view is current else "false") + ")")
 
     def refresh_newtabs(s):
+        color = QColor(UI["wallpaper_color"])
+        media = UI["wallpaper_file"] if UI["wallpaper_enabled"] and UI["wallpaper_file"] and os.path.isfile(UI["wallpaper_file"]) else ""
+        ext = Path(media).suffix.lower() if media else ""
+        state = {
+            "enabled": bool(UI["wallpaper_enabled"]),
+            "preset": UI["wallpaper_preset"],
+            "color": f"{color.red()},{color.green()},{color.blue()}",
+            "file": QUrl.fromLocalFile(media).toString(QUrl.ComponentFormattingOption.FullyEncoded) if media else "",
+            "video": ext in (".mp4", ".webm")
+        }
+        js = "if(typeof updateWallpaper==='function')updateWallpaper(" + json.dumps(state, ensure_ascii=True) + ")"
         for i in range(s.tabs.count()):
             view = s.tabs.widget(i)
             if getattr(view, "_harpye_newtab", False):
-                view.setHtml(newtab(), QUrl.fromLocalFile(UI["bgimg"] or UI["wallpaper_file"]) if (UI["bgimg"] or UI["wallpaper_file"]) else QUrl())
-        QTimer.singleShot(0, s.sync_wallpaper)
+                view.page().runJavaScript(js)
+        QTimer.singleShot(120, s.sync_wallpaper)
 
     def tab(s, url=None):
         v = View(s); v._harpye_newtab = url is None; i = s.tabs.addTab(v, "Nova aba" if UI["language"] == "pt-BR" else "New tab"); s.tabs.setCurrentIndex(i)
