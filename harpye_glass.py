@@ -82,11 +82,8 @@ body.hid #hot::after{opacity:1}
   transform:translateZ(0);transition:filter .35s ease}
 body.bright .g{background:linear-gradient(145deg,rgba(255,255,255,.38),rgba(255,255,255,.15) 46%,rgba(0,0,0,.035));border-color:rgba(255,255,255,.55);box-shadow:inset 0 1px 0 rgba(255,255,255,.72),inset 0 -1px 0 rgba(0,0,0,.06),0 12px 32px rgba(0,0,0,.10)}
 .g::before,.g::after{display:none!important;content:none!important}
-.g{animation:glass-arrive .72s cubic-bezier(.2,.8,.2,1) both}
-#r1{animation-delay:.02s}#r2{animation-delay:.09s}
-@keyframes glass-arrive{from{opacity:0;transform:translateY(-10px) scale(.985);filter:blur(8px)}to{opacity:1;transform:translateY(0) scale(1);filter:blur(0)}}
-.tab{animation:tab-enter .42s var(--spring) both}
-@keyframes tab-enter{from{opacity:0;transform:translateY(7px) scale(.96)}to{opacity:1;transform:translateY(0) scale(1)}}
+/* Avoid entrance animations on frequently refreshed WebEngine chrome: prevents tab/start-page flashing. */
+.g,.tab{animation:none!important}
 #lens{background:linear-gradient(120deg,rgba(255,255,255,.26),rgba(255,255,255,.075) 48%,rgba(255,255,255,.18));backdrop-filter:blur(14px) saturate(190%)}
 #addr:focus-within{border-color:rgba(255,255,255,.48);background:linear-gradient(125deg,rgba(255,255,255,.19),rgba(255,255,255,.075) 48%,rgba(0,0,0,.035));
   box-shadow:0 14px 38px rgba(0,0,0,.22),inset 0 0 0 1px rgba(255,255,255,.24),inset 0 1px 0 rgba(255,255,255,.46),0 0 0 3px color-mix(in srgb,var(--accent) 18%,transparent)}
@@ -176,8 +173,11 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-c]');if(b)
 $('#tabs').addEventListener('mousedown',e=>{if(e.target.id=='tabs')cmd('drag')});
 $('#tabs').addEventListener('dblclick',e=>{if(e.target.id=='tabs')cmd('max')});
 A.addEventListener('keydown',e=>{if(e.key=='Enter'){cmd('go',A.value);A.blur()}});A.addEventListener('focus',()=>A.select());
-let mx=0,my=0,raf=0;document.addEventListener('pointermove',e=>{if(canHide&&!document.body.classList.contains('hid')){clearTimeout(hideT);hideT=setTimeout(tryHide,1600)}
- mx=e.clientX;my=e.clientY;if(!raf)raf=requestAnimationFrame(()=>{raf=0;const g=document.querySelector('.g:hover');if(g){const r=g.getBoundingClientRect();g.style.setProperty('--mx',mx-r.left+'px');g.style.setProperty('--my',my-r.top+'px')}})});
+let mx=0,my=0,raf=0;document.addEventListener('pointermove',e=>{
+ if(canHide&&document.body.classList.contains('hid')&&e.clientY<=12)show();
+ else if(canHide&&!document.body.classList.contains('hid')){clearTimeout(hideT);hideT=setTimeout(tryHide,1600)}
+ mx=e.clientX;my=e.clientY;if(!raf)raf=requestAnimationFrame(()=>{raf=0;const g=document.querySelector('.g:hover');if(g){const r=g.getBoundingClientRect();g.style.setProperty('--mx',mx-r.left+'px');g.style.setProperty('--my',my-r.top+'px')}})
+});
 function gmap(w,h,e,y){const s=y?e/h:e/w,c=y?['#ffffff','#ff80ff','#ff00ff']:['#ffffff','#80ffff','#00ffff'];  // red = x shift, green = y shift
  return 'data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="${NS}" width="${w}" height="${h}"><linearGradient id="g" x2="${y?0:1}" y2="${y?1:0}"><stop offset="0" stop-color="${c[0]}"/><stop offset="${s}" stop-color="${c[1]}"/><stop offset="${1-s}" stop-color="${c[1]}"/><stop offset="1" stop-color="${c[2]}"/></linearGradient><rect width="${w}" height="${h}" fill="url(#g)"/></svg>`)}
 function lens(g,i){const S=+getComputedStyle(document.documentElement).getPropertyValue('--refraction');if(!rf||!S||document.body.classList.contains('nr')){if(g._k){g.style.webkitBackdropFilter=g.style.backdropFilter='';g._k=null}return}
@@ -196,8 +196,11 @@ function fit(){const G=[...document.querySelectorAll('.g')];G.forEach(lens);
  const m=hm?`0,0,${innerWidth},8`:B.map(b=>[b[0]-6,b[1]-6,b[2]+12,b[3]+14].join(',')).join(';');
  if(m!=lastM){lastM=m;cmd('mask',m)}}
 function show(ms){document.body.classList.remove('hid');hm=false;clearTimeout(hideT);if(canHide)hideT=setTimeout(tryHide,ms||1600);fit()}
-function tryHide(){if(document.activeElement===A||document.querySelector('.g:hover'))return hideT=setTimeout(tryHide,1000);
- document.body.classList.add('hid');setTimeout(()=>{if(document.body.classList.contains('hid')){hm=true;fit()}},700)}
+function tryHide(){
+ if(document.activeElement===A)return hideT=setTimeout(tryHide,700);
+ document.body.classList.add('hid');
+ setTimeout(()=>{if(document.body.classList.contains('hid')){hm=true;fit()}},720)
+}
 $('#hot').addEventListener('pointerenter',()=>show());
 addEventListener('resize',()=>requestAnimationFrame(fit));
 function S(st){document.documentElement.style.setProperty('--glass-alpha',String(Math.min(.25,Math.max(.08,Number(st.alpha??.08)))));A.placeholder=st.lang==='en'?'Search Google or enter URL':'Pesquisar no Google ou digitar URL';document.body.classList.toggle('nr',!st.refr);document.body.classList.toggle('bad',!!st.bad);document.documentElement.style.setProperty('--p',st.p);
