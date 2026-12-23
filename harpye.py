@@ -813,22 +813,28 @@ class Settings(GlassDialog):
         s.setMinimumSize(min(520, max_w), min(360, max_h))
         s.resize(min(760, max_w), min(720, max_h))
         settings_qss = sub(sub(QSS) + """
-            QDialog#SettingsDialog { background: rgba(5,7,12,250); color: #f3f5fb; border: 1px solid rgba(255,255,255,48); border-radius: 22px; }
-            QDialog#SettingsDialog QWidget { color: #f3f5fb; }
-            QDialog#SettingsDialog QScrollArea, QDialog#SettingsDialog QScrollArea > QWidget,
-            QDialog#SettingsDialog QScrollArea QWidget#qt_scrollarea_viewport { background: #080a10; color: #f3f5fb; }
-            QDialog#SettingsDialog QGroupBox { color: #f3f5fb; background: #10131c; border-color: rgba(255,255,255,42); }
-            QDialog#SettingsDialog QLabel { color: #e8ebf4; }
-            QFrame#GlassDialogTitleBar { background: rgba(255,255,255,12); border-bottom: 1px solid rgba(255,255,255,32); }
-            QToolButton#GlassDialogClose { background: rgba(255,255,255,14); border: 1px solid rgba(255,255,255,32); border-radius: 11px; }
+            QDialog#SettingsDialog { background: #05070c; color: #f3f5fb; border: 1px solid rgba(255,255,255,48); border-radius: 22px; }
+            QDialog#SettingsDialog QWidget { color: #f3f5fb; background-color: #080a10; }
+            QDialog#SettingsDialog QTabWidget, QDialog#SettingsDialog QTabWidget::pane,
+            QDialog#SettingsDialog QTabWidget > QWidget,
+            QDialog#SettingsDialog QScrollArea,
+            QDialog#SettingsDialog QScrollArea > QWidget,
+            QDialog#SettingsDialog QScrollArea QWidget#qt_scrollarea_viewport,
+            QDialog#SettingsDialog QWidget#qt_scrollarea_content { background: #080a10; color: #f3f5fb; border-color: #171b26; }
+            QDialog#SettingsDialog QGroupBox { color: #f3f5fb; background: #0b0d13; border: 1px solid #252a37; }
+            QDialog#SettingsDialog QLabel { color: #e8ebf4; background: transparent; }
+            QFrame#GlassDialogTitleBar { background: #05070c; border-bottom: 1px solid #252a37; }
+            QToolButton#GlassDialogClose { background: #111520; color: #f3f5fb; border: 1px solid #303747; border-radius: 11px; }
             QDialog#SettingsDialog QGroupBox { background: qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 rgba(255,255,255,12),stop:0.55 rgba(255,255,255,5),stop:1 rgba(255,255,255,9)); border: 1px solid rgba(255,255,255,38); border-radius: 17px; margin-top: 12px; padding: 14px 10px 10px; }
             QDialog#SettingsDialog QGroupBox::title { subcontrol-origin: margin; left: 14px; padding: 0 7px; }
-            QDialog#SettingsDialog QTabWidget::pane { background: rgba(255,255,255,7); border: 1px solid rgba(255,255,255,38); border-radius: 17px; }
-            QDialog#SettingsDialog QTabBar::tab { min-width: 0; padding: 8px 13px; border-radius: 12px; }
-            QDialog#SettingsDialog QLineEdit, QDialog#SettingsDialog QComboBox, QDialog#SettingsDialog QSpinBox, QDialog#SettingsDialog QFontComboBox { min-height: 22px; background: rgba(255,255,255,10); border: 1px solid rgba(255,255,255,38); border-radius: 11px; padding: 6px 10px; }
-            QDialog#SettingsDialog QPushButton { min-height: 24px; background: rgba(255,255,255,11); border: 1px solid rgba(255,255,255,40); border-radius: 12px; padding: 7px 14px; }
+            QDialog#SettingsDialog QTabWidget::pane { background: #080a10; border: 1px solid #252a37; border-radius: 17px; }
+            QDialog#SettingsDialog QTabBar::tab { min-width: 0; padding: 8px 13px; border-radius: 12px; background: #111520; color: #e8ebf4; border: 1px solid #252a37; }
+            QDialog#SettingsDialog QTabBar::tab:selected { background: #242b3b; color: #ffffff; border-color: #59647e; }
+            QDialog#SettingsDialog QLineEdit, QDialog#SettingsDialog QComboBox, QDialog#SettingsDialog QSpinBox, QDialog#SettingsDialog QFontComboBox { min-height: 22px; background: #111520; color: #f3f5fb; border: 1px solid #303747; border-radius: 11px; padding: 6px 10px; }
+            QDialog#SettingsDialog QComboBox QAbstractItemView { background: #0b0d13; color: #f3f5fb; selection-background-color: #343b50; }
+            QDialog#SettingsDialog QPushButton { min-height: 24px; background: #111520; color: #f3f5fb; border: 1px solid #303747; border-radius: 12px; padding: 7px 14px; }
             QDialog#SettingsDialog QPushButton:hover { background: rgba(255,255,255,23); border-color: rgba(255,255,255,90); }
-            QDialog#SettingsDialog QScrollArea, QDialog#SettingsDialog QScrollArea > QWidget > QWidget { background: transparent; border: 0; }
+            QDialog#SettingsDialog QScrollArea, QDialog#SettingsDialog QScrollArea > QWidget > QWidget { background: #080a10; border: 0; }
             QDialog#SettingsDialog QScrollBar:vertical { width: 8px; background: transparent; margin: 4px 1px; }
             QDialog#SettingsDialog QScrollBar::handle:vertical { background: rgba(255,255,255,72); border-radius: 4px; min-height: 24px; }
             QDialog#SettingsDialog QScrollBar:horizontal { height: 0; }
