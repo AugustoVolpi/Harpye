@@ -167,7 +167,7 @@ body.bad #addr{box-shadow:0 10px 30px rgba(0,0,0,.3),inset 0 0 0 1.5px #ff5a5f}
  <div id=addr class=g><input id=a spellcheck=false placeholder="Pesquisar no Google ou digitar URL"><div id=p></div></div>
  <div id=menu class="g row"><div class=b data-c=menu>&#8943;</div></div></div>
 <script>
-const $=s=>document.querySelector(s),A=$('#a'),NS='http://www.w3.org/2000/svg',rf=CSS.supports('backdrop-filter','url(#a)');let N=0,lastM='',lastPanels='',n0=0,hm=false,canHide=false,hideT,lastK='',wasBlank=true;
+const $=s=>document.querySelector(s),A=$('#a'),NS='http://www.w3.org/2000/svg',rf=CSS.supports('backdrop-filter','url(#a)');let N=0,lastM='',lastPanels='',lastTabsKey='',n0=0,hm=false,canHide=false,hideT,lastK='',wasBlank=true;
 const cmd=(c,a)=>{location.href='hcmd://c/'+c+'?a='+encodeURIComponent(a||'')+'&n='+(++N)};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-c]');if(b)cmd(b.dataset.c,b.dataset.a)});
 $('#tabs').addEventListener('mousedown',e=>{if(e.target.id=='tabs')cmd('drag')});
@@ -205,10 +205,15 @@ $('#hot').addEventListener('pointerenter',()=>show());
 addEventListener('resize',()=>requestAnimationFrame(fit));
 function S(st){document.documentElement.style.setProperty('--glass-alpha',String(Math.min(.25,Math.max(.08,Number(st.alpha??.08)))));A.placeholder=st.lang==='en'?'Search Google or enter URL':'Pesquisar no Google ou digitar URL';document.body.classList.toggle('nr',!st.refr);document.body.classList.toggle('bad',!!st.bad);document.documentElement.style.setProperty('--p',st.p);
  $('#bk').classList.toggle('off',!st.b);$('#fw').classList.toggle('off',!st.f);if(document.activeElement!==A)A.value=st.url;
- const T=$('#tabs');T.querySelectorAll('.tab').forEach(e=>e.remove());
- st.tabs.forEach((t,i)=>{const e=document.createElement('div');e.className='tab'+(i==st.cur?' on':'')+(st.tabs.length>n0&&i==st.tabs.length-1?' pop':'');
-  e.dataset.c='sel';e.dataset.a=i;e.innerHTML=`<img src="${t.i}"><span></span><i data-c="close" data-a="${i}">&#10005;</i>`;e.children[1].textContent=t.t||'Nova aba';T.appendChild(e)});
- n0=st.tabs.length;const blank=!st.url,k=st.cur+'/'+st.tabs.length+'/'+(blank?'newtab':'page');canHide=!!st.auto;
+ const T=$('#tabs'),tabsKey=JSON.stringify(st.tabs);
+ if(tabsKey!==lastTabsKey){
+  T.querySelectorAll('.tab').forEach(e=>e.remove());
+  st.tabs.forEach((t,i)=>{const e=document.createElement('div');e.className='tab';e.dataset.c='sel';e.dataset.a=i;
+   e.innerHTML=`<img src="${t.i}"><span></span><i data-c="close" data-a="${i}">&#10005;</i>`;e.children[1].textContent=t.t||'Nova aba';T.appendChild(e)});
+  lastTabsKey=tabsKey;n0=st.tabs.length;
+ }
+ T.querySelectorAll('.tab').forEach((e,i)=>{e.classList.toggle('on',i===st.cur);e.dataset.a=i;const close=e.querySelector('i');if(close)close.dataset.a=i});
+ const blank=!st.url,k=st.cur+'/'+st.tabs.length+'/'+(blank?'newtab':'page');canHide=!!st.auto;
  // Auto-hide applies to New Tab too: its own central Google search remains available.
  // When auto-hide is disabled, keep the chrome pinned exactly as before.
  if(!st.auto){document.body.classList.remove('hid');hm=false;clearTimeout(hideT)}
