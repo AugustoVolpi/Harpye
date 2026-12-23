@@ -121,8 +121,9 @@ body.bright .tab.on{background:rgba(255,255,255,.26)}
 body.bright #lens{background:linear-gradient(115deg,rgba(255,255,255,.68),rgba(255,255,255,.26));border-color:rgba(255,255,255,.72)}
 body.bright #addr{background-image:radial-gradient(340px circle at var(--mx,50%) var(--my,0%),rgba(255,255,255,.35),transparent 72%),linear-gradient(125deg,rgba(255,255,255,.46),rgba(255,255,255,.14) 55%,rgba(0,0,0,.025))}
 @media(prefers-reduced-motion:reduce){.tab,.b,#addr,.g{transition:none!important;animation:none!important}}
-#tabs{flex:1;display:flex;align-items:center;gap:4px;padding:5px;overflow:hidden}
-.tab{position:relative;z-index:2;flex:0 1 200px;min-width:56px;height:32px;display:flex;align-items:center;gap:8px;padding:0 10px;border-radius:16px;color:var(--text-dim);text-shadow:0 1px 2px rgba(0,0,0,.5);transition:color .2s,background .2s}
+#tabs{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:4px;padding:5px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain}
+#tabs::-webkit-scrollbar{display:none}
+.tab{position:relative;z-index:2;flex:0 0 clamp(112px,15vw,190px);min-width:112px;max-width:190px;height:32px;display:flex;align-items:center;gap:8px;padding:0 10px;border-radius:16px;color:var(--text-dim);text-shadow:0 1px 2px rgba(0,0,0,.5);transition:color .2s,background .2s}
 .tab:hover{background:rgba(255,255,255,.10)}.tab.on{color:var(--text)}
 .tab img{width:16px;height:16px;border-radius:4px;flex:none}.tab span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
 .tab i{font-style:normal;width:18px;height:18px;line-height:18px;text-align:center;border-radius:9px;opacity:0;font-size:11px}.tab:hover i,.tab.on i{opacity:.8}.tab i:hover{background:rgba(255,255,255,.22);opacity:1}
@@ -167,7 +168,7 @@ body.bad #addr{box-shadow:0 10px 30px rgba(0,0,0,.3),inset 0 0 0 1.5px #ff5a5f}
  <div id=addr class=g><input id=a spellcheck=false placeholder="Pesquisar no Google ou digitar URL"><div id=p></div></div>
  <div id=menu class="g row"><div class=b data-c=menu>&#8943;</div></div></div>
 <script>
-const $=s=>document.querySelector(s),A=$('#a'),NS='http://www.w3.org/2000/svg',rf=CSS.supports('backdrop-filter','url(#a)');let N=0,lastM='',lastPanels='',lastTabsKey='',n0=0,hm=false,canHide=false,hideT,lastK='',wasBlank=true;
+const $=s=>document.querySelector(s),A=$('#a'),NS='http://www.w3.org/2000/svg',rf=CSS.supports('backdrop-filter','url(#a)');let N=0,lastM='',lastPanels='',lastTabsKey='',lastActive=-1,n0=0,hm=false,canHide=false,hideT,lastK='',wasBlank=true;
 const cmd=(c,a)=>{location.href='hcmd://c/'+c+'?a='+encodeURIComponent(a||'')+'&n='+(++N)};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-c]');if(b)cmd(b.dataset.c,b.dataset.a)});
 $('#tabs').addEventListener('mousedown',e=>{if(e.target.id=='tabs')cmd('drag')});
@@ -213,6 +214,7 @@ function S(st){document.documentElement.style.setProperty('--glass-alpha',String
   lastTabsKey=tabsKey;n0=st.tabs.length;
  }
  T.querySelectorAll('.tab').forEach((e,i)=>{e.classList.toggle('on',i===st.cur);e.dataset.a=i;const close=e.querySelector('i');if(close)close.dataset.a=i});
+ if(st.cur!==lastActive){const active=T.querySelector('.tab.on');if(active){const left=active.offsetLeft-T.offsetLeft,right=left+active.offsetWidth;if(left<T.scrollLeft)T.scrollLeft=left;else if(right>T.scrollLeft+T.clientWidth)T.scrollLeft=right-T.clientWidth}lastActive=st.cur}
  const blank=!st.url,k=st.cur+'/'+st.tabs.length+'/'+(blank?'newtab':'page');canHide=!!st.auto;
  // Auto-hide applies to New Tab too: its own central Google search remains available.
  // When auto-hide is disabled, keep the chrome pinned exactly as before.
