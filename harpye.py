@@ -199,7 +199,7 @@ form{position:relative;z-index:2}
 def apply_ui():
     app = QApplication.instance()
     # Reject stale/nonexistent font families from cfg.json (e.g. the generic "System" alias).
-    available_fonts = {name.casefold() for name in QFontDatabase().families()}
+    available_fonts = {name.casefold() for name in QFontDatabase.families()}
     requested_font = UI.get("font", "Segoe UI")
     if requested_font.casefold() not in available_fonts:
         requested_font = "Segoe UI" if "segoe ui" in available_fonts else app.font().family()
