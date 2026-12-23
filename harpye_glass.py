@@ -205,8 +205,12 @@ function S(st){document.documentElement.style.setProperty('--glass-alpha',String
  const T=$('#tabs');T.querySelectorAll('.tab').forEach(e=>e.remove());
  st.tabs.forEach((t,i)=>{const e=document.createElement('div');e.className='tab'+(i==st.cur?' on':'')+(st.tabs.length>n0&&i==st.tabs.length-1?' pop':'');
   e.dataset.c='sel';e.dataset.a=i;e.innerHTML=`<img src="${t.i}"><span></span><i data-c="close" data-a="${i}">&#10005;</i>`;e.children[1].textContent=t.t||'Nova aba';T.appendChild(e)});
- n0=st.tabs.length;const blank=!st.url||!st.auto,k=st.cur+'/'+st.tabs.length;canHide=!blank;   // auto-hide only on real pages
- if(blank){document.body.classList.remove('hid');hm=false;clearTimeout(hideT)}else if(wasBlank||k!=lastK)show(1800);wasBlank=blank;lastK=k;
+ n0=st.tabs.length;const blank=!st.url,k=st.cur+'/'+st.tabs.length+'/'+(blank?'newtab':'page');canHide=!!st.auto;
+ // Auto-hide applies to New Tab too: its own central Google search remains available.
+ // When auto-hide is disabled, keep the chrome pinned exactly as before.
+ if(!st.auto){document.body.classList.remove('hid');hm=false;clearTimeout(hideT)}
+ else if(k!==lastK){show(1800)}
+ wasBlank=blank;lastK=k;
  requestAnimationFrame(()=>{const on=T.querySelector('.on');if(on){const L=$('#lens');L.style.left=on.offsetLeft+'px';L.style.width=on.offsetWidth+'px'}fit()})}
 function B(u,l){$('#bd').style.backgroundImage=`url(${u})`;document.body.classList.toggle('bright',l>150)}
 requestAnimationFrame(fit);
