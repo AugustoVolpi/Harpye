@@ -775,6 +775,30 @@ class Win(QMainWindow):
         if s in wins: wins.remove(s)
         e.accept()
 
+class ScrollSafeComboBox(QComboBox):
+    """Let the settings page receive wheel scrolling instead of changing the selected option."""
+    def wheelEvent(self, event):
+        event.ignore()
+
+
+class ScrollSafeFontComboBox(QFontComboBox):
+    """Prevent accidental font changes while scrolling the settings page."""
+    def wheelEvent(self, event):
+        event.ignore()
+
+
+class ScrollSafeSpinBox(QSpinBox):
+    """Do not alter numeric settings just because the pointer is over the field."""
+    def wheelEvent(self, event):
+        event.ignore()
+
+
+class ScrollSafeSlider(QSlider):
+    """Keep wheel input for the enclosing settings scroll area."""
+    def wheelEvent(self, event):
+        event.ignore()
+
+
 class Settings(GlassDialog):
     PK = set(PRESETS["lite"])
 
@@ -789,7 +813,12 @@ class Settings(GlassDialog):
         s.setMinimumSize(min(520, max_w), min(360, max_h))
         s.resize(min(760, max_w), min(720, max_h))
         settings_qss = sub(sub(QSS) + """
-            QDialog#SettingsDialog { background: rgba(12,14,20,38); color: @FG@; border: 1px solid rgba(255,255,255,42); border-radius: 22px; }
+            QDialog#SettingsDialog { background: rgba(5,7,12,250); color: #f3f5fb; border: 1px solid rgba(255,255,255,48); border-radius: 22px; }
+            QDialog#SettingsDialog QWidget { color: #f3f5fb; }
+            QDialog#SettingsDialog QScrollArea, QDialog#SettingsDialog QScrollArea > QWidget,
+            QDialog#SettingsDialog QScrollArea QWidget#qt_scrollarea_viewport { background: #080a10; color: #f3f5fb; }
+            QDialog#SettingsDialog QGroupBox { color: #f3f5fb; background: #10131c; border-color: rgba(255,255,255,42); }
+            QDialog#SettingsDialog QLabel { color: #e8ebf4; }
             QFrame#GlassDialogTitleBar { background: rgba(255,255,255,12); border-bottom: 1px solid rgba(255,255,255,32); }
             QToolButton#GlassDialogClose { background: rgba(255,255,255,14); border: 1px solid rgba(255,255,255,32); border-radius: 11px; }
             QDialog#SettingsDialog QGroupBox { background: qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 rgba(255,255,255,12),stop:0.55 rgba(255,255,255,5),stop:1 rgba(255,255,255,9)); border: 1px solid rgba(255,255,255,38); border-radius: 17px; margin-top: 12px; padding: 14px 10px 10px; }
@@ -804,8 +833,6 @@ class Settings(GlassDialog):
             QDialog#SettingsDialog QScrollBar::handle:vertical { background: rgba(255,255,255,72); border-radius: 4px; min-height: 24px; }
             QDialog#SettingsDialog QScrollBar:horizontal { height: 0; }
         """)
-        if QColor(UI["bg"]).lightness() > 140:
-            settings_qss = settings_qss.replace("rgba(12,14,20,38)", "rgba(245,247,252,58)")
         s.setStyleSheet(settings_qss)
         s.ctl = {}
 
@@ -1016,23 +1043,23 @@ class Settings(GlassDialog):
 
     def add(s, f, label, key, kind, *a):
         if kind == "combo":
-            w = QComboBox()
+            w = ScrollSafeComboBox()
             [w.addItem(t, d) for t, d in a[0]]
             get, put, sig = w.currentData, (lambda x: w.setCurrentIndex(max(0, w.findData(x)))), w.currentIndexChanged
         elif kind == "check":
             w = QCheckBox()
             get, put, sig = w.isChecked, w.setChecked, w.toggled
         elif kind == "slider":
-            w = QSlider(Qt.Orientation.Horizontal)
+            w = ScrollSafeSlider(Qt.Orientation.Horizontal)
             w.setRange(*a)
             get, put, sig = w.value, w.setValue, w.valueChanged
         elif kind == "spin":
-            w = QSpinBox()
+            w = ScrollSafeSpinBox()
             w.setRange(a[0], a[1])
             w.setSuffix(a[2] if len(a) > 2 else "")
             get, put, sig = w.value, w.setValue, w.valueChanged
         elif kind == "font":
-            w = QFontComboBox()
+            w = ScrollSafeFontComboBox()
             get, sig = (lambda: w.currentFont().family()), w.currentFontChanged
             put = lambda x: w.setCurrentFont(QFont(x))
         else:
